@@ -1,0 +1,2588 @@
+-- [[ EFON ALIMINYUM - GOD MODE (v7.2 TITAN) ]] --
+-- "Sadece en iyiler için."
+-- Built-in ESP | Vector Flight | Fast Menu | Deep Item Scan | Lighting State Manager
+
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+local CoreGui = game:GetService("CoreGui")
+local TeleportService = game:GetService("TeleportService")
+local StarterGui = game:GetService("StarterGui")
+local Debris = game:GetService("Debris")
+local VirtualUser = game:GetService("VirtualUser")
+
+local LocalPlayer = Players.LocalPlayer
+if not LocalPlayer then
+    LocalPlayer = Players.PlayerAdded:Wait()
+end
+
+local PlayerGui = LocalPlayer:FindFirstChild("PlayerGui") or LocalPlayer:WaitForChild("PlayerGui", 5)
+if not PlayerGui then
+    warn("EFON: PlayerGui bulunamadı, script durduruldu.")
+    return
+end
+
+local Camera = Workspace.CurrentCamera
+Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+    Camera = Workspace.CurrentCamera
+end)
+local Mouse = nil
+pcall(function()
+    Mouse = LocalPlayer:GetMouse()
+end)
+
+local function getCamera()
+    return Camera or Workspace.CurrentCamera
+end
+
+local function setCameraSubject(subject)
+    local cam = getCamera()
+    if cam then
+        cam.CameraSubject = subject
+    end
+end
+
+local function setCameraFov(fov)
+    local cam = getCamera()
+    if cam then
+        cam.FieldOfView = fov
+    end
+end
+
+local Keybinds = {
+    ToggleMain = Enum.KeyCode.RightShift,
+    ToggleFast = Enum.KeyCode.LeftAlt,
+    ToggleSidebar = Enum.KeyCode.RightControl
+}
+
+local function notify(title, text)
+    pcall(function()
+        StarterGui:SetCore("SendNotification", {
+            Title = title;
+            Text = text;
+            Duration = 3;
+        })
+    end)
+end
+
+local function getCharacter()
+    return LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+end
+
+local function getHumanoid()
+    local character = getCharacter()
+    return character:WaitForChild("Humanoid")
+end
+
+local function getRoot()
+    local character = getCharacter()
+    return character:WaitForChild("HumanoidRootPart")
+end
+
+local function findPlayerByName(name)
+    if not name or name == "" then return nil end
+    local lower = name:lower()
+    for _, plr in pairs(Players:GetPlayers()) do
+        if plr.Name:lower():find(lower) or plr.DisplayName:lower():find(lower) then
+            return plr
+        end
+    end
+    return nil
+end
+
+-- [[ 0. SYSTEM CLEANUP & PREP ]] --
+if PlayerGui:FindFirstChild("EfonGod") then PlayerGui.EfonGod:Destroy() end
+if PlayerGui:FindFirstChild("EfonFastMenu") then PlayerGui.EfonFastMenu:Destroy() end
+
+-- Aydınlatma Yedekleri (Fullbright Fix İçin)
+local LightingSave = {
+    Ambient = Lighting.Ambient,
+    OutdoorAmbient = Lighting.OutdoorAmbient,
+    Brightness = Lighting.Brightness,
+    ClockTime = Lighting.ClockTime,
+    GlobalShadows = Lighting.GlobalShadows
+}
+
+-- [[ 1. UI KÜTÜPHANESİ (LIBRARY) ]] --
+local UIConfig = {
+    Main = Color3.fromRGB(14, 14, 18),
+    Secondary = Color3.fromRGB(26, 26, 34),
+    Accent = Color3.fromRGB(255, 70, 90),
+    Text = Color3.fromRGB(235, 235, 240),
+    Font = Enum.Font.GothamBold,
+    MutedText = Color3.fromRGB(170, 170, 180),
+    Subtle = Color3.fromRGB(38, 38, 46),
+    Glow = Color3.fromRGB(255, 130, 140)
+}
+
+local ThemePresets = {
+    Ruby = {Accent = Color3.fromRGB(255, 70, 90)},
+    Azure = {Accent = Color3.fromRGB(80, 160, 255)},
+    Neon = {Accent = Color3.fromRGB(0, 255, 120)}
+}
+
+local Layout = {
+    MainWidth = 620,
+    MainHeight = 430,
+    ExpandedWidth = 760,
+    ExpandedHeight = 520,
+    SidebarWidth = 150,
+    SidebarCollapsedWidth = 52,
+    TopbarHeight = 36,
+    Padding = 10,
+    MinWidth = 520,
+    MinHeight = 360,
+    MaxWidth = 980,
+    MaxHeight = 720
+}
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "EfonGod"
+ScreenGui.Parent = PlayerGui
+ScreenGui.ResetOnSpawn = false
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+-- Sürükleme Fonksiyonu
+local function MakeDraggable(frame, handle)
+    handle = handle or frame
+    local dragging, dragInput, dragStart, startPos
+    handle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = frame.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then dragging = false end
+            end)
+        end
+    end)
+    handle.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then dragInput = input end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            local delta = input.Position - dragStart
+            TweenService:Create(
+                frame,
+                TweenInfo.new(0.05),
+                {Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)}
+            ):Play()
+        end
+    end)
+end
+
+-- Ana Çerçeve
+local MainFrame = Instance.new("Frame", ScreenGui)
+MainFrame.Size = UDim2.new(0, 700, 0, 500)
+MainFrame.Position = UDim2.new(0.5, -350, 0.5, -250)
+MainFrame.BackgroundColor3 = UIConfig.Main
+MainFrame.ClipsDescendants = true
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 10)
+Instance.new("UIStroke", MainFrame).Color = UIConfig.Accent
+Instance.new("UIStroke", MainFrame).Thickness = 2
+MainFrame.Size = UDim2.new(0, Layout.MainWidth, 0, Layout.MainHeight)
+MainFrame.Position = UDim2.new(0.5, -Layout.MainWidth / 2, 0.5, -Layout.MainHeight / 2)
+MainFrame.ZIndex = 1
+
+local Shadow = Instance.new("ImageLabel", ScreenGui)
+Shadow.Name = "EfonShadow"
+Shadow.BackgroundTransparency = 1
+Shadow.Size = UDim2.new(0, Layout.MainWidth + 20, 0, Layout.MainHeight + 20)
+Shadow.Position = UDim2.new(0.5, -Layout.MainWidth / 2 - 10, 0.5, -Layout.MainHeight / 2 - 10)
+Shadow.Image = "rbxassetid://1316045217"
+Shadow.ImageColor3 = Color3.fromRGB(0, 0, 0)
+Shadow.ImageTransparency = 0.4
+Shadow.ScaleType = Enum.ScaleType.Slice
+Shadow.SliceCenter = Rect.new(10, 10, 118, 118)
+Shadow.ZIndex = 0
+
+MainFrame:GetPropertyChangedSignal("Position"):Connect(function()
+    Shadow.Position = UDim2.new(
+        MainFrame.Position.X.Scale,
+        MainFrame.Position.X.Offset - 10,
+        MainFrame.Position.Y.Scale,
+        MainFrame.Position.Y.Offset - 10
+    )
+end)
+
+MainFrame:GetPropertyChangedSignal("Size"):Connect(function()
+    Shadow.Size = UDim2.new(0, MainFrame.AbsoluteSize.X + 20, 0, MainFrame.AbsoluteSize.Y + 20)
+end)
+
+local TopBar = Instance.new("Frame", MainFrame)
+TopBar.Size = UDim2.new(1, 0, 0, Layout.TopbarHeight)
+TopBar.BackgroundColor3 = UIConfig.Secondary
+TopBar.BorderSizePixel = 0
+Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 10)
+local TopStroke = Instance.new("UIStroke", TopBar)
+TopStroke.Color = Color3.fromRGB(35, 35, 45)
+TopStroke.Thickness = 1
+local TopGradient = Instance.new("UIGradient", TopBar)
+TopGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(30, 30, 38)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(22, 22, 28))
+})
+TopGradient.Rotation = 90
+
+local ResizeHandle = Instance.new("Frame", MainFrame)
+ResizeHandle.Size = UDim2.new(0, 16, 0, 16)
+ResizeHandle.Position = UDim2.new(1, -18, 1, -18)
+ResizeHandle.BackgroundColor3 = UIConfig.Secondary
+ResizeHandle.BorderSizePixel = 0
+Instance.new("UICorner", ResizeHandle).CornerRadius = UDim.new(0, 4)
+
+local resizeDragging = false
+local resizeStart
+local resizeStartSize
+ResizeHandle.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        resizeDragging = true
+        resizeStart = input.Position
+        resizeStartSize = MainFrame.AbsoluteSize
+    end
+end)
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        resizeDragging = false
+    end
+end)
+UserInputService.InputChanged:Connect(function(input)
+    if resizeDragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+        local delta = input.Position - resizeStart
+        local newW = math.clamp(resizeStartSize.X + delta.X, Layout.MinWidth, Layout.MaxWidth)
+        local newH = math.clamp(resizeStartSize.Y + delta.Y, Layout.MinHeight, Layout.MaxHeight)
+        MainFrame.Size = UDim2.new(0, newW, 0, newH)
+        Layout.MainWidth = newW
+        Layout.MainHeight = newH
+        Shadow.Size = UDim2.new(0, newW + 20, 0, newH + 20)
+        Shadow.Position = UDim2.new(0.5, -newW / 2 - 10, 0.5, -newH / 2 - 10)
+        applySidebarState(true)
+    end
+end)
+
+local TopTitle = Instance.new("TextLabel", TopBar)
+TopTitle.Size = UDim2.new(1, -170, 1, 0)
+TopTitle.Position = UDim2.new(0, 60, 0, 0)
+TopTitle.BackgroundTransparency = 1
+TopTitle.Text = "EFON GOD MODE"
+TopTitle.TextColor3 = UIConfig.Text
+TopTitle.Font = Enum.Font.GothamBlack
+TopTitle.TextSize = 13
+TopTitle.TextXAlignment = Enum.TextXAlignment.Left
+TopTitle.TextStrokeTransparency = 0.85
+
+local CurrentTabIndex = 1
+local setActiveTab
+
+local function CreateTopButton(text, xOffset, callback)
+    local btn = Instance.new("TextButton", TopBar)
+    btn.Size = UDim2.new(0, 28, 0, 22)
+    btn.Position = UDim2.new(1, xOffset, 0.5, -11)
+    btn.BackgroundColor3 = UIConfig.Main
+    btn.Text = text
+    btn.TextColor3 = UIConfig.Text
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 12
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+    btn.MouseButton1Click:Connect(callback)
+    return btn
+end
+
+local PrevTabBtn = Instance.new("TextButton", TopBar)
+PrevTabBtn.Size = UDim2.new(0, 22, 0, 22)
+PrevTabBtn.Position = UDim2.new(0, 8, 0.5, -11)
+PrevTabBtn.BackgroundColor3 = UIConfig.Main
+PrevTabBtn.Text = "◀"
+PrevTabBtn.TextColor3 = UIConfig.Text
+PrevTabBtn.Font = Enum.Font.GothamBold
+PrevTabBtn.TextSize = 12
+Instance.new("UICorner", PrevTabBtn).CornerRadius = UDim.new(0, 6)
+PrevTabBtn.MouseButton1Click:Connect(function()
+    if setActiveTab then
+        setActiveTab(CurrentTabIndex - 1)
+    end
+end)
+
+local NextTabBtn = Instance.new("TextButton", TopBar)
+NextTabBtn.Size = UDim2.new(0, 22, 0, 22)
+NextTabBtn.Position = UDim2.new(0, 34, 0.5, -11)
+NextTabBtn.BackgroundColor3 = UIConfig.Main
+NextTabBtn.Text = "▶"
+NextTabBtn.TextColor3 = UIConfig.Text
+NextTabBtn.Font = Enum.Font.GothamBold
+NextTabBtn.TextSize = 12
+Instance.new("UICorner", NextTabBtn).CornerRadius = UDim.new(0, 6)
+NextTabBtn.MouseButton1Click:Connect(function()
+    if setActiveTab then
+        setActiveTab(CurrentTabIndex + 1)
+    end
+end)
+
+local isMinimized = false
+local isExpanded = false
+local function setMinimized(state)
+    isMinimized = state
+    local targetHeight = state and (Layout.TopbarHeight + 6) or Layout.MainHeight
+    local targetPos = UDim2.new(0.5, -Layout.MainWidth / 2, 0.5, state and -Layout.TopbarHeight / 2 or -Layout.MainHeight / 2)
+    TweenService:Create(MainFrame, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+        Size = UDim2.new(0, Layout.MainWidth, 0, targetHeight),
+        Position = targetPos
+    }):Play()
+    Sidebar.Visible = not state
+    PageContainer.Visible = not state
+    ResizeHandle.Visible = not state
+    Shadow.Visible = not state
+end
+
+local function toggleExpand()
+    if isMinimized then return end
+    isExpanded = not isExpanded
+    local targetWidth = isExpanded and Layout.ExpandedWidth or Layout.MainWidth
+    local targetHeight = isExpanded and Layout.ExpandedHeight or Layout.MainHeight
+    local targetPos = UDim2.new(0.5, -targetWidth / 2, 0.5, -targetHeight / 2)
+    TweenService:Create(MainFrame, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+        Size = UDim2.new(0, targetWidth, 0, targetHeight),
+        Position = targetPos
+    }):Play()
+    TweenService:Create(Shadow, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+        Size = UDim2.new(0, targetWidth + 20, 0, targetHeight + 20),
+        Position = UDim2.new(0.5, -targetWidth / 2 - 10, 0.5, -targetHeight / 2 - 10)
+    }):Play()
+    Layout.MainWidth = targetWidth
+    Layout.MainHeight = targetHeight
+    applySidebarState(true)
+end
+
+MakeDraggable(MainFrame, TopBar)
+
+-- Yan Menü
+local Sidebar = Instance.new("Frame", MainFrame)
+Sidebar.Size = UDim2.new(0, Layout.SidebarWidth, 1, -Layout.TopbarHeight)
+Sidebar.Position = UDim2.new(0, 0, 0, Layout.TopbarHeight)
+Sidebar.BackgroundColor3 = UIConfig.Secondary
+Instance.new("UICorner", Sidebar).CornerRadius = UDim.new(0, 10)
+Instance.new("UIStroke", Sidebar).Color = UIConfig.Subtle
+local SidebarGradient = Instance.new("UIGradient", Sidebar)
+SidebarGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(30, 30, 38)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(22, 22, 30))
+})
+SidebarGradient.Rotation = 90
+
+local Title = Instance.new("TextLabel", Sidebar)
+Title.Text = "EFON\nGOD MODE"
+Title.Size = UDim2.new(1, 0, 0, 70)
+Title.BackgroundTransparency = 1
+Title.TextColor3 = UIConfig.Accent
+Title.Font = Enum.Font.GothamBlack
+Title.TextSize = 20
+Title.TextStrokeTransparency = 0.85
+
+local SidebarToggle = Instance.new("TextButton", Sidebar)
+SidebarToggle.Size = UDim2.new(0, 24, 0, 24)
+SidebarToggle.Position = UDim2.new(1, -28, 0, 8)
+SidebarToggle.BackgroundColor3 = UIConfig.Main
+SidebarToggle.Text = "≡"
+SidebarToggle.TextColor3 = UIConfig.Text
+SidebarToggle.Font = Enum.Font.GothamBold
+SidebarToggle.TextSize = 14
+Instance.new("UICorner", SidebarToggle).CornerRadius = UDim.new(0, 6)
+
+local TabContainer = Instance.new("ScrollingFrame", Sidebar)
+TabContainer.Size = UDim2.new(1, 0, 1, -110)
+TabContainer.Position = UDim2.new(0, 0, 0, 70)
+TabContainer.BackgroundTransparency = 1
+TabContainer.ScrollBarThickness = 0
+local SidebarPadding = Instance.new("UIPadding", TabContainer)
+SidebarPadding.PaddingLeft = UDim.new(0, 6)
+SidebarPadding.PaddingRight = UDim.new(0, 6)
+local TabList = Instance.new("UIListLayout", TabContainer)
+TabList.Padding = UDim.new(0, 5)
+TabList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+    TabContainer.CanvasSize = UDim2.new(0, 0, 0, TabList.AbsoluteContentSize.Y + 10)
+end)
+
+local PageContainer = Instance.new("Frame", MainFrame)
+PageContainer.Size = UDim2.new(1, -Layout.SidebarWidth - Layout.Padding, 1, -Layout.TopbarHeight - Layout.Padding)
+PageContainer.Position = UDim2.new(0, Layout.SidebarWidth + Layout.Padding / 2, 0, Layout.TopbarHeight + Layout.Padding / 2)
+PageContainer.BackgroundTransparency = 1
+local PagePadding = Instance.new("UIPadding", PageContainer)
+PagePadding.PaddingTop = UDim.new(0, 4)
+PagePadding.PaddingBottom = UDim.new(0, 6)
+PagePadding.PaddingLeft = UDim.new(0, 4)
+PagePadding.PaddingRight = UDim.new(0, 4)
+
+local MainScale = Instance.new("UIScale", MainFrame)
+MainScale.Scale = 1
+
+local Pages = {}
+local TabButtons = {}
+local SidebarCollapsed = true
+local currentTarget = nil
+local spectating = false
+local orbitOn = false
+
+local function applySidebarState(instant)
+    local width = SidebarCollapsed and Layout.SidebarCollapsedWidth or Layout.SidebarWidth
+    local targetSize = UDim2.new(0, width, 1, -Layout.TopbarHeight)
+    local targetPos = UDim2.new(0, 0, 0, Layout.TopbarHeight)
+    local pageTarget = UDim2.new(1, -width - Layout.Padding, 1, -Layout.TopbarHeight - Layout.Padding)
+    local pagePos = UDim2.new(0, width + Layout.Padding / 2, 0, Layout.TopbarHeight + Layout.Padding / 2)
+    local tweenInfo = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+    if instant then
+        Sidebar.Size = targetSize
+        Sidebar.Position = targetPos
+        PageContainer.Size = pageTarget
+        PageContainer.Position = pagePos
+    else
+        TweenService:Create(Sidebar, tweenInfo, {Size = targetSize, Position = targetPos}):Play()
+        TweenService:Create(PageContainer, tweenInfo, {Size = pageTarget, Position = pagePos}):Play()
+    end
+
+    Title.Visible = not SidebarCollapsed
+    for _, entry in ipairs(TabButtons) do
+        entry.button.Text = SidebarCollapsed and ("  " .. entry.icon) or ("  " .. entry.icon .. " " .. entry.name)
+        entry.button.TextXAlignment = SidebarCollapsed and Enum.TextXAlignment.Center or Enum.TextXAlignment.Left
+    end
+end
+
+setActiveTab = function(index)
+    if #TabButtons == 0 then return end
+    if index < 1 then index = #TabButtons end
+    if index > #TabButtons then index = 1 end
+    CurrentTabIndex = index
+    for i, entry in ipairs(TabButtons) do
+        entry.page.Visible = i == index
+        local targetColor = i == index and UIConfig.Accent or Color3.fromRGB(35, 35, 40)
+        local targetText = i == index and Color3.fromRGB(10, 10, 10) or UIConfig.Text
+        TweenService:Create(entry.button, TweenInfo.new(0.2), {
+            BackgroundColor3 = targetColor,
+            TextColor3 = targetText
+        }):Play()
+    end
+end
+
+local function CreateTab(name, icon)
+    local p = Instance.new("ScrollingFrame", PageContainer)
+    p.Name = name
+    p.Size = UDim2.new(1, 0, 1, 0)
+    p.BackgroundTransparency = 1
+    p.Visible = false
+    p.ScrollBarThickness = 4
+    local layout = Instance.new("UIListLayout", p)
+    layout.Padding = UDim.new(0, 12)
+    layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+        p.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y + 20)
+    end)
+    Pages[name] = p
+
+    local btn = Instance.new("TextButton", TabContainer)
+    btn.Size = UDim2.new(0.9, 0, 0, 45)
+    btn.BackgroundColor3 = Color3.fromRGB(34, 34, 40)
+    btn.Text = "  " .. icon .. " " .. name
+    btn.TextColor3 = UIConfig.Text
+    btn.Font = UIConfig.Font
+    btn.TextSize = 13
+    btn.TextXAlignment = Enum.TextXAlignment.Left
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+    local btnStroke = Instance.new("UIStroke", btn)
+    btnStroke.Color = UIConfig.Subtle
+    btnStroke.Thickness = 1
+    btn.MouseEnter:Connect(function()
+        TweenService:Create(btn, TweenInfo.new(0.12), {BackgroundColor3 = UIConfig.Subtle}):Play()
+    end)
+    btn.MouseLeave:Connect(function()
+        local target = Color3.fromRGB(34, 34, 40)
+        if CurrentTabIndex == index then
+            target = UIConfig.Accent
+        end
+        TweenService:Create(btn, TweenInfo.new(0.12), {BackgroundColor3 = target}):Play()
+    end)
+
+    local index = #TabButtons + 1
+    btn.MouseButton1Click:Connect(function()
+        setActiveTab(index)
+    end)
+    table.insert(TabButtons, {button = btn, name = name, icon = icon, page = p})
+    return p
+end
+
+local MainVisible = true
+local FastVisible = true
+local function setMainVisible(state, instant)
+    MainVisible = state
+    if state then
+        MainFrame.Visible = true
+        Shadow.Visible = true
+        if not instant then
+            MainFrame.Size = UDim2.new(0, Layout.MainWidth, 0, Layout.TopbarHeight + 6)
+            TweenService:Create(
+                MainFrame,
+                TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                {Size = UDim2.new(0, Layout.MainWidth, 0, Layout.MainHeight)}
+            ):Play()
+            TweenService:Create(
+                Shadow,
+                TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                {Size = UDim2.new(0, Layout.MainWidth + 20, 0, Layout.MainHeight + 20)}
+            ):Play()
+        end
+    else
+        if instant then
+            MainFrame.Visible = false
+            Shadow.Visible = false
+        else
+            TweenService:Create(
+                MainFrame,
+                TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+                {Size = UDim2.new(0, Layout.MainWidth, 0, Layout.TopbarHeight + 6)}
+            ):Play()
+            task.delay(0.2, function()
+                MainFrame.Visible = false
+                Shadow.Visible = false
+            end)
+        end
+    end
+end
+
+local function setFastVisible(state)
+    FastVisible = state
+    if FastGUI then
+        FastGUI.Enabled = state
+        if Widget then
+            Widget.Visible = state
+        end
+    end
+end
+
+local function toggleSidebar()
+    SidebarCollapsed = not SidebarCollapsed
+    applySidebarState(false)
+end
+
+SidebarToggle.MouseButton1Click:Connect(toggleSidebar)
+
+local SidebarTopToggle = CreateTopButton("≡", -140, toggleSidebar)
+local FastToggle = CreateTopButton("F", -108, function() setFastVisible(not FastVisible) end)
+local ExpandToggle = CreateTopButton("□", -76, toggleExpand)
+local MinimizeToggle = CreateTopButton("-", -52, function() setMinimized(not isMinimized) end)
+local CloseToggle = CreateTopButton("X", -20, function() setMainVisible(false) end)
+
+-- [[ UI ELEMENTLERİ (Input Box Dahil) ]] --
+local function CreateInputSlider(page, text, min, max, default, callback)
+    local f = Instance.new("Frame", page)
+    f.Size = UDim2.new(1, -10, 0, 70)
+    f.BackgroundColor3 = UIConfig.Secondary
+    Instance.new("UICorner", f)
+
+    local topBar = Instance.new("Frame", f)
+    topBar.Size = UDim2.new(1, 0, 0, 30)
+    topBar.BackgroundTransparency = 1
+
+    local l = Instance.new("TextLabel", topBar)
+    l.Size = UDim2.new(0.6, 0, 1, 0)
+    l.Position = UDim2.new(0.05, 0, 0, 0)
+    l.BackgroundTransparency = 1
+    l.Text = text
+    l.TextColor3 = UIConfig.MutedText
+    l.TextXAlignment = Enum.TextXAlignment.Left
+    l.Font = UIConfig.Font
+
+    -- MANUEL INPUT BOX
+    local box = Instance.new("TextBox", topBar)
+    box.Size = UDim2.new(0.25, 0, 0.8, 0)
+    box.Position = UDim2.new(0.7, 0, 0.1, 0)
+    box.BackgroundColor3 = Color3.fromRGB(15, 15, 18)
+    box.Text = tostring(default)
+    box.TextColor3 = UIConfig.Accent
+    box.Font = Enum.Font.GothamBold
+    Instance.new("UICorner", box)
+
+    local bar = Instance.new("TextButton", f)
+    bar.Size = UDim2.new(0.9, 0, 0, 12)
+    bar.Position = UDim2.new(0.05, 0, 0.65, 0)
+    bar.BackgroundColor3 = Color3.fromRGB(36, 36, 42)
+    bar.Text = ""
+    Instance.new("UICorner", bar)
+
+    local fill = Instance.new("Frame", bar)
+    fill.Size = UDim2.new((default - min) / (max - min), 0, 1, 0)
+    fill.BackgroundColor3 = UIConfig.Accent
+    Instance.new("UICorner", fill)
+
+    -- Slider Mantığı
+    local function update(val)
+        val = math.clamp(val, min, max)
+        box.Text = tostring(val)
+        fill.Size = UDim2.new((val - min) / (max - min), 0, 1, 0)
+        callback(val)
+    end
+
+    local dragging = false
+    bar.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 then dragging = true end
+    end)
+    UserInputService.InputEnded:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
+    end)
+    UserInputService.InputChanged:Connect(function(i)
+        if dragging and i.UserInputType == Enum.UserInputType.MouseMovement then
+            local p = math.clamp((i.Position.X - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
+            update(math.floor(min + (max - min) * p))
+        end
+    end)
+
+    -- Input Box Mantığı
+    box.FocusLost:Connect(function()
+        local n = tonumber(box.Text)
+        if n then update(n) else box.Text = tostring(min) end
+    end)
+end
+
+local function CreateToggle(page, text, default, callback)
+    local active = default
+    local b = Instance.new("TextButton", page)
+    b.Size = UDim2.new(1, -10, 0, 45)
+    b.BackgroundColor3 = UIConfig.Secondary
+    b.Text = ""
+    Instance.new("UICorner", b)
+
+    local l = Instance.new("TextLabel", b)
+    l.Size = UDim2.new(0.7, 0, 1, 0)
+    l.Position = UDim2.new(0.05, 0, 0, 0)
+    l.BackgroundTransparency = 1
+    l.Text = text
+    l.TextColor3 = UIConfig.MutedText
+    l.TextXAlignment = Enum.TextXAlignment.Left
+    l.Font = UIConfig.Font
+
+    local indicator = Instance.new("Frame", b)
+    indicator.Size = UDim2.new(0, 20, 0, 20)
+    indicator.Position = UDim2.new(0.9, 0, 0.5, -10)
+    indicator.BackgroundColor3 = active and UIConfig.Accent or Color3.fromRGB(60, 60, 60)
+    Instance.new("UICorner", indicator)
+    local indicatorStroke = Instance.new("UIStroke", indicator)
+    indicatorStroke.Color = UIConfig.Subtle
+    indicatorStroke.Thickness = 1
+
+    b.MouseButton1Click:Connect(function()
+        active = not active
+        indicator.BackgroundColor3 = active and UIConfig.Accent or Color3.fromRGB(60, 60, 60)
+        callback(active)
+    end)
+    -- Fast Menu entegrasyonu için return
+    return function(state)
+        active = state
+        indicator.BackgroundColor3 = active and UIConfig.Accent or Color3.fromRGB(60, 60, 60)
+        callback(active)
+    end
+end
+
+local function CreateBtn(page, text, color, func)
+    local b = Instance.new("TextButton", page)
+    b.Size = UDim2.new(1, -10, 0, 40)
+    b.BackgroundColor3 = color or UIConfig.Secondary
+    b.Text = text
+    b.TextColor3 = UIConfig.Text
+    b.Font = UIConfig.Font
+    b.TextSize = 13
+    Instance.new("UICorner", b)
+    local stroke = Instance.new("UIStroke", b)
+    stroke.Color = UIConfig.Subtle
+    stroke.Thickness = 1
+    local gradient = Instance.new("UIGradient", b)
+    gradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(40, 40, 50)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(28, 28, 36))
+    })
+    gradient.Rotation = 90
+    b.MouseButton1Click:Connect(func)
+end
+
+local function CreateSection(page, text)
+    local l = Instance.new("TextLabel", page)
+    l.Size = UDim2.new(1, -10, 0, 24)
+    l.BackgroundTransparency = 1
+    l.Text = text
+    l.TextColor3 = UIConfig.Accent
+    l.Font = Enum.Font.GothamBlack
+    l.TextSize = 15
+    l.TextXAlignment = Enum.TextXAlignment.Left
+end
+
+local function CreateInputBox(page, placeholder, defaultText, callback)
+    local box = Instance.new("TextBox", page)
+    box.Size = UDim2.new(1, -10, 0, 36)
+    box.BackgroundColor3 = UIConfig.Secondary
+    box.PlaceholderText = placeholder
+    box.Text = defaultText or ""
+    box.TextColor3 = UIConfig.Text
+    box.Font = UIConfig.Font
+    box.TextSize = 14
+    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 6)
+    box.FocusLost:Connect(function()
+        if callback then callback(box.Text) end
+    end)
+    return box
+end
+
+-- [[ 2. ÖZEL SİSTEMLER (SYSTEMS) ]] --
+
+-- >> SYSTEM: UÇUŞ (VECTOR FLIGHT)
+local Flight = {Enabled = false, Speed = 50, BodyGyro = nil, BodyVel = nil}
+function ToggleFlight(state)
+    Flight.Enabled = state
+    local humanoid = getHumanoid()
+    local root = getRoot()
+    if state then
+        Flight.BodyGyro = Instance.new("BodyGyro", root)
+        Flight.BodyGyro.P = 9e4
+        Flight.BodyGyro.maxTorque = Vector3.new(9e9, 9e9, 9e9)
+        Flight.BodyGyro.CFrame = root.CFrame
+        Flight.BodyVel = Instance.new("BodyVelocity", root)
+        Flight.BodyVel.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+        Flight.BodyVel.Velocity = Vector3.zero
+
+        humanoid.PlatformStand = true
+
+        RunService:UnbindFromRenderStep("FlyLoop")
+        RunService:BindToRenderStep("FlyLoop", Enum.RenderPriority.Camera.Value, function()
+            if not Flight.Enabled then return end
+            local cam = getCamera()
+            if not cam then return end
+            Flight.BodyGyro.CFrame = cam.CFrame
+
+            local vel = Vector3.zero
+            if UserInputService:IsKeyDown(Enum.KeyCode.W) then vel = vel + cam.CFrame.LookVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.S) then vel = vel - cam.CFrame.LookVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.A) then vel = vel - cam.CFrame.RightVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.D) then vel = vel + cam.CFrame.RightVector end
+            if UserInputService:IsKeyDown(Enum.KeyCode.E) then vel = vel + Vector3.new(0, 1, 0) end -- Yukarı
+            if UserInputService:IsKeyDown(Enum.KeyCode.Q) then vel = vel - Vector3.new(0, 1, 0) end -- Aşağı
+
+            Flight.BodyVel.Velocity = vel * Flight.Speed
+        end)
+    else
+        RunService:UnbindFromRenderStep("FlyLoop")
+        if Flight.BodyVel then Flight.BodyVel:Destroy() end
+        if Flight.BodyGyro then Flight.BodyGyro:Destroy() end
+        humanoid.PlatformStand = false
+    end
+end
+
+-- >> SYSTEM: ESP (DAHİLİ HIGHLIGHT)
+local ESP = {Enabled = false, Holder = Instance.new("Folder", CoreGui)}
+function ToggleESP(state)
+    ESP.Enabled = state
+    if state then
+        task.spawn(function()
+            while ESP.Enabled do
+                for _, plr in pairs(Players:GetPlayers()) do
+                    if plr ~= LocalPlayer and plr.Character then
+                        if not plr.Character:FindFirstChild("EfonHighlight") then
+                            local h = Instance.new("Highlight", plr.Character)
+                            h.Name = "EfonHighlight"
+                            h.FillColor = UIConfig.Accent
+                            h.OutlineColor = Color3.fromRGB(255, 255, 255)
+                            h.FillTransparency = 0.5
+                            h.OutlineTransparency = 0
+                        end
+                    end
+                end
+                task.wait(1)
+            end
+        end)
+    else
+        for _, plr in pairs(Players:GetPlayers()) do
+            if plr.Character and plr.Character:FindFirstChild("EfonHighlight") then
+                plr.Character.EfonHighlight:Destroy()
+            end
+        end
+    end
+end
+
+-- >> SYSTEM: NOCLIP
+local noclipConn = nil
+local function ToggleNoclip(state)
+    _G.Noclip = state
+    if noclipConn then
+        noclipConn:Disconnect()
+        noclipConn = nil
+    end
+    if state then
+        noclipConn = RunService.Stepped:Connect(function()
+            if _G.Noclip and LocalPlayer.Character then
+                for _, v in pairs(LocalPlayer.Character:GetDescendants()) do
+                    if v:IsA("BasePart") then v.CanCollide = false end
+                end
+            end
+        end)
+    end
+end
+
+-- >> SYSTEM: SPIN BOT
+local SpinBot = {Enabled = false, Body = nil}
+local function ToggleSpinBot(state)
+    SpinBot.Enabled = state
+    if SpinBot.Body then
+        SpinBot.Body:Destroy()
+        SpinBot.Body = nil
+    end
+    if state then
+        SpinBot.Body = Instance.new("BodyAngularVelocity", getRoot())
+        SpinBot.Body.Name = "EfonSpinBot"
+        SpinBot.Body.AngularVelocity = Vector3.new(0, 500, 0)
+        SpinBot.Body.MaxTorque = Vector3.new(0, math.huge, 0)
+    end
+end
+
+-- >> SYSTEM: INFINITE JUMP
+local infiniteJumpConn = nil
+local function ToggleInfiniteJump(state)
+    if infiniteJumpConn then
+        infiniteJumpConn:Disconnect()
+        infiniteJumpConn = nil
+    end
+    if state then
+        infiniteJumpConn = UserInputService.JumpRequest:Connect(function()
+            local humanoid = getHumanoid()
+            humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+        end)
+    end
+end
+
+-- >> SYSTEM: CLICK TELEPORT
+local clickTpConn = nil
+local function ToggleClickTeleport(state)
+    if clickTpConn then
+        clickTpConn:Disconnect()
+        clickTpConn = nil
+    end
+    if state then
+        if not Mouse then
+            notify("EFON", "Mouse erişimi bulunamadı. Click TP kapatıldı.")
+            return
+        end
+        clickTpConn = Mouse.Button1Down:Connect(function()
+            if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
+                local root = getRoot()
+                root.CFrame = CFrame.new(Mouse.Hit.Position + Vector3.new(0, 3, 0))
+            end
+        end)
+    end
+end
+
+-- >> SYSTEM: ANTI AFK
+local antiAfkConn = nil
+local function ToggleAntiAfk(state)
+    if antiAfkConn then
+        antiAfkConn:Disconnect()
+        antiAfkConn = nil
+    end
+    if state then
+        antiAfkConn = LocalPlayer.Idled:Connect(function()
+            VirtualUser:CaptureController()
+            VirtualUser:ClickButton2(Vector2.new())
+        end)
+    end
+end
+
+-- >> SYSTEM: SPEED LOCK
+local speedLockConn = nil
+local speedLockValue = 16
+local function ToggleSpeedLock(state)
+    if speedLockConn then
+        speedLockConn:Disconnect()
+        speedLockConn = nil
+    end
+    if state then
+        speedLockConn = RunService.Heartbeat:Connect(function()
+            local humanoid = getHumanoid()
+            if humanoid.WalkSpeed ~= speedLockValue then
+                humanoid.WalkSpeed = speedLockValue
+            end
+        end)
+    end
+end
+
+-- >> SYSTEM: ORBIT TARGET
+local orbitConn = nil
+local function ToggleOrbit(state, target)
+    if orbitConn then
+        orbitConn:Disconnect()
+        orbitConn = nil
+    end
+    if state and target and target.Character and target.Character:FindFirstChild("HumanoidRootPart") then
+        local targetRoot = target.Character.HumanoidRootPart
+        orbitConn = RunService.RenderStepped:Connect(function()
+            local root = getRoot()
+            local time = os.clock()
+            local radius = 6
+            local offset = Vector3.new(math.cos(time) * radius, 2, math.sin(time) * radius)
+            root.CFrame = CFrame.new(targetRoot.Position + offset, targetRoot.Position)
+        end)
+    end
+end
+
+-- Respawn güvenliği
+LocalPlayer.CharacterAdded:Connect(function()
+    if Flight.Enabled then
+        task.wait(0.2)
+        ToggleFlight(true)
+    end
+    if _G.Noclip then
+        ToggleNoclip(true)
+    end
+    if spectating and currentTarget and currentTarget.Character and currentTarget.Character:FindFirstChild("Humanoid") then
+        setCameraSubject(currentTarget.Character.Humanoid)
+    else
+        setCameraSubject(getHumanoid())
+    end
+end)
+
+-- [[ 3. MENÜ İÇERİĞİ ]] --
+
+-- SAYFA: FİZİK
+local p_phys = CreateTab("Fizik", "⚡")
+CreateSection(p_phys, "Hareket")
+CreateInputSlider(p_phys, "Yürüme Hızı", 16, 500, 16, function(v) getHumanoid().WalkSpeed = v end)
+CreateInputSlider(p_phys, "Zıplama Gücü", 50, 500, 50, function(v)
+    local humanoid = getHumanoid()
+    humanoid.UseJumpPower = true
+    humanoid.JumpPower = v
+end)
+
+CreateSection(p_phys, "Uçuş")
+local setFly = CreateToggle(p_phys, "Uçma Modu (WASD+QE)", false, ToggleFlight)
+CreateInputSlider(p_phys, "Uçma Hızı", 10, 300, 50, function(v) Flight.Speed = v end)
+
+CreateSection(p_phys, "Çarpışma")
+local setNoclip = CreateToggle(p_phys, "Noclip (Duvar Geç)", false, ToggleNoclip)
+
+CreateSection(p_phys, "Bug Çözümleri")
+CreateBtn(p_phys, "Unstuck (Sıkıştım)", Color3.fromRGB(50, 50, 60), function()
+    local root = getRoot()
+    root.CFrame = root.CFrame + Vector3.new(0, 10, 0)
+    notify("EFON", "Sıkışma giderme uygulandı.")
+end)
+CreateBtn(p_phys, "Karakter Reset/Fix", Color3.fromRGB(50, 50, 60), function()
+    local oldPos = getRoot().CFrame
+    getHumanoid().Health = 0
+    LocalPlayer.CharacterAdded:Wait()
+    getRoot().CFrame = oldPos
+    notify("EFON", "Karakter yeniden yüklendi.")
+end)
+
+-- SAYFA: GÖRSEL
+local p_vis = CreateTab("Görsel", "👁️")
+CreateSection(p_vis, "Görüş")
+local setESP = CreateToggle(p_vis, "ESP (Oyuncuları Gör)", false, ToggleESP)
+
+CreateToggle(p_vis, "Full Bright (Kusursuz Işık)", false, function(s)
+    if s then
+        Lighting.Brightness = 2
+        Lighting.ClockTime = 14
+        Lighting.GlobalShadows = false
+        Lighting.Ambient = Color3.fromRGB(255, 255, 255)
+        Lighting.OutdoorAmbient = Color3.fromRGB(255, 255, 255)
+    else
+        Lighting.Brightness = LightingSave.Brightness
+        Lighting.ClockTime = LightingSave.ClockTime
+        Lighting.GlobalShadows = LightingSave.GlobalShadows
+        Lighting.Ambient = LightingSave.Ambient
+        Lighting.OutdoorAmbient = LightingSave.OutdoorAmbient
+    end
+end)
+
+CreateInputSlider(p_vis, "FOV (Görüş Açısı)", 30, 120, 70, function(v) setCameraFov(v) end)
+
+-- SAYFA: TROLL & EĞLENCE (Geliştirilmiş)
+local p_troll = CreateTab("Troll", "🤡")
+CreateSection(p_troll, "Eğlence")
+CreateBtn(p_troll, "Sit (Otur)", Color3.fromRGB(50, 50, 60), function()
+    getHumanoid().Sit = true
+end)
+CreateBtn(p_troll, "Trip (Düşür)", Color3.fromRGB(50, 50, 60), function()
+    getHumanoid():ChangeState(Enum.HumanoidStateType.Ragdoll)
+end)
+CreateBtn(p_troll, "Void Fling (Riskli)", Color3.fromRGB(150, 0, 0), function()
+    local bam = Instance.new("BodyThrust", getRoot())
+    bam.Force = Vector3.new(99999, 99999, 99999)
+    bam.Location = getRoot().Position
+    Debris:AddItem(bam, 0.25)
+end)
+CreateBtn(p_troll, "Headless (Kafa Sil - Client)", Color3.fromRGB(40, 40, 40), function()
+    local character = getCharacter()
+    local head = character:FindFirstChild("Head")
+    if head then
+        head.Transparency = 1
+        local face = head:FindFirstChild("face")
+        if face then face:Destroy() end
+    end
+end)
+local setSpin = CreateToggle(p_troll, "Spin Bot (Deli Gibi Dön)", false, ToggleSpinBot)
+
+CreateSection(p_troll, "Hedef Sistemleri")
+CreateInputBox(p_troll, "Hedef Oyuncu (isim gir)", "", function(text)
+    currentTarget = findPlayerByName(text)
+    if currentTarget then
+        if spectating and currentTarget.Character and currentTarget.Character:FindFirstChild("Humanoid") then
+            setCameraSubject(currentTarget.Character.Humanoid)
+        end
+        if orbitOn then
+            ToggleOrbit(true, currentTarget)
+        end
+        notify("EFON", "Hedef ayarlandı: " .. currentTarget.Name)
+    else
+        notify("EFON", "Hedef bulunamadı.")
+    end
+end)
+
+CreateBtn(p_troll, "Teleport To Target", Color3.fromRGB(50, 50, 60), function()
+    if currentTarget and currentTarget.Character and currentTarget.Character:FindFirstChild("HumanoidRootPart") then
+        getRoot().CFrame = currentTarget.Character.HumanoidRootPart.CFrame + Vector3.new(0, 3, 0)
+    else
+        notify("EFON", "Hedef hazır değil.")
+    end
+end)
+
+CreateToggle(p_troll, "Spectate Target", false, function(state)
+    spectating = state
+    if state and currentTarget and currentTarget.Character and currentTarget.Character:FindFirstChild("Humanoid") then
+        setCameraSubject(currentTarget.Character.Humanoid)
+    else
+        setCameraSubject(getHumanoid())
+    end
+end)
+
+CreateToggle(p_troll, "Orbit Target", false, function(state)
+    orbitOn = state
+    ToggleOrbit(state, currentTarget)
+end)
+
+CreateBtn(p_troll, "Fling Target (İtme)", Color3.fromRGB(90, 40, 40), function()
+    if currentTarget and currentTarget.Character and currentTarget.Character:FindFirstChild("HumanoidRootPart") then
+        local root = getRoot()
+        local targetRoot = currentTarget.Character.HumanoidRootPart
+        local direction = (targetRoot.Position - root.Position).Unit
+        root.Velocity = direction * 200
+        task.delay(0.2, function()
+            root.Velocity = Vector3.zero
+        end)
+    else
+        notify("EFON", "Hedef hazır değil.")
+    end
+end)
+
+-- SAYFA: MARKET (DEEP SCAN)
+local p_market = CreateTab("Market", "🎒")
+CreateSection(p_market, "Deep Scan")
+local searchBox = Instance.new("TextBox", p_market)
+searchBox.Size = UDim2.new(1, -10, 0, 40)
+searchBox.PlaceholderText = "Deep Scan: Eşya Ara..."
+searchBox.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
+searchBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+Instance.new("UICorner", searchBox)
+local clearSearch = Instance.new("TextButton", p_market)
+clearSearch.Size = UDim2.new(1, -10, 0, 30)
+clearSearch.BackgroundColor3 = Color3.fromRGB(45, 45, 50)
+clearSearch.Text = "Aramayı Temizle"
+clearSearch.TextColor3 = UIConfig.Text
+clearSearch.Font = UIConfig.Font
+clearSearch.TextSize = 13
+Instance.new("UICorner", clearSearch).CornerRadius = UDim.new(0, 6)
+
+local resFrame = Instance.new("ScrollingFrame", p_market)
+resFrame.Size = UDim2.new(1, -10, 0, 260)
+resFrame.BackgroundTransparency = 1
+resFrame.ScrollBarThickness = 4
+resFrame.ClipsDescendants = true
+local resPadding = Instance.new("UIPadding", resFrame)
+resPadding.PaddingLeft = UDim.new(0, 4)
+resPadding.PaddingRight = UDim.new(0, 4)
+local resList = Instance.new("UIListLayout", resFrame)
+resList.Padding = UDim.new(0, 5)
+resList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+    resFrame.CanvasSize = UDim2.new(0, 0, 0, resList.AbsoluteContentSize.Y + 10)
+end)
+
+local function clearMarketResults()
+    for _, v in pairs(resFrame:GetChildren()) do
+        if v:IsA("TextButton") then v:Destroy() end
+    end
+end
+
+clearSearch.MouseButton1Click:Connect(function()
+    searchBox.Text = ""
+    clearMarketResults()
+end)
+
+searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+    clearMarketResults()
+    local q = searchBox.Text:lower()
+    if q == "" then return end
+    local foundCount = 0
+    for _, item in pairs(game:GetDescendants()) do
+        if item:IsA("Tool") and item.Name:lower():find(q) then
+            foundCount += 1
+            if foundCount > 15 then break end
+            local b = Instance.new("TextButton", resFrame)
+            b.Size = UDim2.new(1, 0, 0, 30)
+            b.Text = "  " .. item.Name .. " [" .. item.Parent.Name .. "]"
+            b.TextColor3 = UIConfig.Accent
+            b.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+            b.TextXAlignment = Enum.TextXAlignment.Left
+            Instance.new("UICorner", b)
+            b.MouseButton1Click:Connect(function()
+                if item.Parent == Workspace then
+                    local handle = item:FindFirstChild("Handle")
+                    if handle then
+                        handle.CFrame = getRoot().CFrame
+                    else
+                        notify("EFON", "Handle bulunamadı.")
+                    end
+                else
+                    pcall(function() item:Clone().Parent = LocalPlayer.Backpack end)
+                    notify("EFON", "Eşya envantere kopyalanmaya çalışıldı.")
+                end
+            end)
+        end
+    end
+end)
+CreateBtn(p_market, "Yerdeki Her Şeyi Topla", Color3.fromRGB(50, 50, 60), function()
+    local root = getRoot()
+    for _, item in pairs(Workspace:GetDescendants()) do
+        if item:IsA("Tool") then
+            local handle = item:FindFirstChild("Handle")
+            if handle then
+                handle.CFrame = root.CFrame
+            end
+        end
+    end
+    notify("EFON", "Toplama tamamlandı.")
+end)
+
+-- SAYFA: ARAÇLAR
+local p_tools = CreateTab("Araçlar", "🧰")
+CreateSection(p_tools, "Oyun Kontrolü")
+CreateToggle(p_tools, "Infinite Jump", false, ToggleInfiniteJump)
+CreateToggle(p_tools, "Click TP (Ctrl + Click)", false, ToggleClickTeleport)
+CreateToggle(p_tools, "Anti AFK", false, ToggleAntiAfk)
+
+CreateSection(p_tools, "Hız Kilidi")
+CreateInputSlider(p_tools, "Speed Lock Değeri", 16, 500, 16, function(v)
+    speedLockValue = v
+end)
+CreateToggle(p_tools, "Speed Lock", false, ToggleSpeedLock)
+
+CreateSection(p_tools, "Fizik Ayarları")
+CreateInputSlider(p_tools, "Gravity", 50, 300, Workspace.Gravity, function(v)
+    Workspace.Gravity = v
+end)
+CreateInputSlider(p_tools, "Hip Height", 0, 10, 2, function(v)
+    getHumanoid().HipHeight = v
+end)
+
+CreateSection(p_tools, "Kamera")
+CreateBtn(p_tools, "FOV Reset", Color3.fromRGB(50, 50, 60), function()
+    setCameraFov(70)
+end)
+
+-- SAYFA: ADMIN
+local p_admin = CreateTab("Admin", "⚙️")
+CreateSection(p_admin, "Oturum")
+CreateBtn(p_admin, "Scripti Kapat", Color3.fromRGB(150, 0, 0), function()
+    ScreenGui:Destroy()
+    if FastGUI then FastGUI:Destroy() end
+    notify("EFON", "Script kapatıldı.")
+end)
+CreateBtn(p_admin, "Rejoin (Yeniden Bağlan)", Color3.fromRGB(50, 50, 60), function()
+    local placeId = game.PlaceId
+    local jobId = game.JobId
+    if jobId and jobId ~= "" then
+        TeleportService:TeleportToPlaceInstance(placeId, jobId, LocalPlayer)
+    else
+        TeleportService:Teleport(placeId, LocalPlayer)
+    end
+end)
+
+-- SAYFA: AYARLAR
+local p_settings = CreateTab("Ayarlar", "🛠️")
+CreateSection(p_settings, "Keybinds (manual)")
+CreateInputBox(p_settings, "Ana Menü Key (örn: RightShift)", Keybinds.ToggleMain.Name, function(text)
+    local key = Enum.KeyCode[text]
+    if key then
+        Keybinds.ToggleMain = key
+        notify("EFON", "Ana menü kısayolu güncellendi.")
+    else
+        notify("EFON", "Key bulunamadı.")
+    end
+end)
+CreateInputBox(p_settings, "Fast Menü Key (örn: LeftAlt)", Keybinds.ToggleFast.Name, function(text)
+    local key = Enum.KeyCode[text]
+    if key then
+        Keybinds.ToggleFast = key
+        notify("EFON", "Fast menü kısayolu güncellendi.")
+    else
+        notify("EFON", "Key bulunamadı.")
+    end
+end)
+CreateInputBox(p_settings, "Sidebar Key (örn: RightControl)", Keybinds.ToggleSidebar.Name, function(text)
+    local key = Enum.KeyCode[text]
+    if key then
+        Keybinds.ToggleSidebar = key
+        notify("EFON", "Sidebar kısayolu güncellendi.")
+    else
+        notify("EFON", "Key bulunamadı.")
+    end
+end)
+
+CreateSection(p_settings, "Tema & Görünüm")
+local themeConn = nil
+local themeOn = false
+CreateToggle(p_settings, "Rainbow Accent", false, function(state)
+    themeOn = state
+    if themeConn then
+        themeConn:Disconnect()
+        themeConn = nil
+    end
+    if state then
+        themeConn = RunService.RenderStepped:Connect(function()
+            local t = os.clock()
+            local hue = (t * 0.2) % 1
+            UIConfig.Accent = Color3.fromHSV(hue, 0.9, 1)
+            local accent = UIConfig.Accent
+            for _, obj in pairs(ScreenGui:GetDescendants()) do
+                if obj:IsA("UIStroke") then
+                    obj.Color = accent
+                elseif obj:IsA("TextLabel") and obj.Text == "EFON\nGOD MODE" then
+                    obj.TextColor3 = accent
+                end
+            end
+        end)
+    else
+        UIConfig.Accent = Color3.fromRGB(255, 60, 60)
+    end
+end)
+
+CreateToggle(p_settings, "Soft Shadow Mode", false, function(state)
+    if state then
+        Lighting.EnvironmentDiffuseScale = 0.6
+        Lighting.EnvironmentSpecularScale = 0.6
+        notify("EFON", "Soft Shadow aktif.")
+    else
+        Lighting.EnvironmentDiffuseScale = 1
+        Lighting.EnvironmentSpecularScale = 1
+        notify("EFON", "Soft Shadow kapalı.")
+    end
+end)
+
+CreateSection(p_settings, "Tema Presetleri")
+local function applyTheme(preset)
+    if not preset then return end
+    UIConfig.Accent = preset.Accent
+    for _, obj in pairs(ScreenGui:GetDescendants()) do
+        if obj:IsA("UIStroke") then
+            obj.Color = UIConfig.Accent
+        elseif obj:IsA("TextLabel") and obj.TextColor3 == UIConfig.Accent then
+            obj.TextColor3 = UIConfig.Accent
+        end
+    end
+    notify("EFON", "Tema güncellendi.")
+end
+
+CreateBtn(p_settings, "Tema: Ruby", UIConfig.Secondary, function()
+    applyTheme(ThemePresets.Ruby)
+end)
+CreateBtn(p_settings, "Tema: Azure", UIConfig.Secondary, function()
+    applyTheme(ThemePresets.Azure)
+end)
+CreateBtn(p_settings, "Tema: Neon", UIConfig.Secondary, function()
+    applyTheme(ThemePresets.Neon)
+end)
+
+CreateSection(p_settings, "UI Ölçek")
+CreateInputSlider(p_settings, "UI Scale", 70, 120, 100, function(v)
+    MainScale.Scale = v / 100
+end)
+
+CreateInputSlider(p_settings, "Fast Menu Scale", 70, 130, 100, function(v)
+    FastScale.Scale = v / 100
+end)
+
+CreateBtn(p_settings, "Tüm Menüleri Gizle", Color3.fromRGB(60, 60, 70), function()
+    setMainVisible(false)
+    setFastVisible(false)
+    notify("EFON", "Menüler gizlendi.")
+end)
+
+CreateBtn(p_settings, "Menüleri Göster", Color3.fromRGB(60, 60, 70), function()
+    setMainVisible(true)
+    setFastVisible(true)
+end)
+
+CreateSection(p_settings, "Performans")
+CreateToggle(p_settings, "Low Graphics (Client)", false, function(state)
+    if state then
+        Lighting.GlobalShadows = false
+        Lighting.Brightness = 1
+        Lighting.FogEnd = 100
+        notify("EFON", "Düşük grafik açık.")
+    else
+        Lighting.GlobalShadows = LightingSave.GlobalShadows
+        Lighting.Brightness = LightingSave.Brightness
+        Lighting.FogEnd = 100000
+        notify("EFON", "Düşük grafik kapalı.")
+    end
+end)
+
+CreateSection(p_settings, "Ses")
+CreateInputSlider(p_settings, "Volume", 0, 10, 5, function(v)
+    game:GetService("SoundService").Volume = v / 10
+end)
+
+-- SAYFA: EMOTE & ANİMASYON
+local p_emote = CreateTab("Emote", "🎵")
+CreateSection(p_emote, "Basit Animasyonlar")
+CreateBtn(p_emote, "Wave", Color3.fromRGB(50, 50, 60), function()
+    local humanoid = getHumanoid()
+    local anim = Instance.new("Animation")
+    anim.AnimationId = "rbxassetid://128777973"
+    local track = humanoid:LoadAnimation(anim)
+    track:Play()
+    Debris:AddItem(anim, 2)
+end)
+CreateBtn(p_emote, "Point", Color3.fromRGB(50, 50, 60), function()
+    local humanoid = getHumanoid()
+    local anim = Instance.new("Animation")
+    anim.AnimationId = "rbxassetid://128853357"
+    local track = humanoid:LoadAnimation(anim)
+    track:Play()
+    Debris:AddItem(anim, 2)
+end)
+CreateBtn(p_emote, "Dance (Loop)", Color3.fromRGB(50, 50, 60), function()
+    local humanoid = getHumanoid()
+    local anim = Instance.new("Animation")
+    anim.AnimationId = "rbxassetid://507771019"
+    local track = humanoid:LoadAnimation(anim)
+    track.Looped = true
+    track:Play()
+    notify("EFON", "Dance başladı. Durdurmak için Stop Emote.")
+end)
+CreateBtn(p_emote, "Stop Emote", Color3.fromRGB(90, 40, 40), function()
+    local humanoid = getHumanoid()
+    for _, track in pairs(humanoid:GetPlayingAnimationTracks()) do
+        track:Stop()
+    end
+    notify("EFON", "Emote durduruldu.")
+end)
+
+-- SAYFA: MACRO
+local p_macro = CreateTab("Macro", "🧭")
+CreateSection(p_macro, "Kayıt ve Teleport")
+local savedPoints = {}
+local pointsFrame = Instance.new("Frame", p_macro)
+pointsFrame.Size = UDim2.new(1, -10, 0, 220)
+pointsFrame.BackgroundTransparency = 1
+local pointsList = Instance.new("UIListLayout", pointsFrame)
+pointsList.Padding = UDim.new(0, 5)
+
+local function refreshPoints()
+    for _, v in pairs(pointsFrame:GetChildren()) do
+        if v:IsA("TextButton") then v:Destroy() end
+    end
+    for name, cframe in pairs(savedPoints) do
+        local btn = Instance.new("TextButton", pointsFrame)
+        btn.Size = UDim2.new(1, 0, 0, 28)
+        btn.BackgroundColor3 = Color3.fromRGB(40, 40, 45)
+        btn.Text = "  " .. name
+        btn.TextColor3 = UIConfig.Text
+        btn.TextXAlignment = Enum.TextXAlignment.Left
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+        btn.MouseButton1Click:Connect(function()
+            getRoot().CFrame = cframe + Vector3.new(0, 3, 0)
+            notify("EFON", "Teleport: " .. name)
+        end)
+    end
+end
+
+CreateInputBox(p_macro, "Waypoint adı", "", function(text)
+    local name = text:match("^%s*(.-)%s*$")
+    if name == "" then
+        notify("EFON", "İsim boş olamaz.")
+        return
+    end
+    savedPoints[name] = getRoot().CFrame
+    refreshPoints()
+end)
+
+CreateBtn(p_macro, "Waypoints Temizle", Color3.fromRGB(90, 40, 40), function()
+    savedPoints = {}
+    refreshPoints()
+    notify("EFON", "Waypoints temizlendi.")
+end)
+
+-- SAYFA: İSTATİSTİK
+local p_stats = CreateTab("Stats", "📊")
+CreateSection(p_stats, "Oyuncu Bilgisi")
+local statLabel = Instance.new("TextLabel", p_stats)
+statLabel.Size = UDim2.new(1, -10, 0, 80)
+statLabel.BackgroundColor3 = UIConfig.Secondary
+statLabel.TextColor3 = UIConfig.Text
+statLabel.Font = UIConfig.Font
+statLabel.TextSize = 13
+statLabel.TextXAlignment = Enum.TextXAlignment.Left
+statLabel.TextYAlignment = Enum.TextYAlignment.Top
+statLabel.Text = "..."
+statLabel.TextWrapped = true
+Instance.new("UICorner", statLabel).CornerRadius = UDim.new(0, 6)
+
+RunService.RenderStepped:Connect(function()
+    local humanoid = getHumanoid()
+    local root = getRoot()
+    local pos = root.Position
+    local fps = math.floor(1 / workspace:GetRealPhysicsFPS())
+    statLabel.Text = string.format(
+        "Name: %s\nHealth: %d\nWalkSpeed: %d\nJumpPower: %d\nPos: (%.1f, %.1f, %.1f)\nFPS: %d",
+        LocalPlayer.Name,
+        humanoid.Health,
+        humanoid.WalkSpeed,
+        humanoid.JumpPower,
+        pos.X, pos.Y, pos.Z,
+        fps
+    )
+end)
+
+-- SAYFA: GÖRSEL+
+local p_visual = CreateTab("Görsel+", "✨")
+CreateSection(p_visual, "Renk Filtreleri")
+CreateToggle(p_visual, "Warm Filter", false, function(state)
+    if state then
+        Lighting.ColorShift_Top = Color3.fromRGB(255, 200, 150)
+        Lighting.ColorShift_Bottom = Color3.fromRGB(200, 150, 120)
+    else
+        Lighting.ColorShift_Top = Color3.new()
+        Lighting.ColorShift_Bottom = Color3.new()
+    end
+end)
+CreateToggle(p_visual, "Cold Filter", false, function(state)
+    if state then
+        Lighting.ColorShift_Top = Color3.fromRGB(120, 170, 255)
+        Lighting.ColorShift_Bottom = Color3.fromRGB(80, 120, 200)
+    else
+        Lighting.ColorShift_Top = Color3.new()
+        Lighting.ColorShift_Bottom = Color3.new()
+    end
+end)
+CreateToggle(p_visual, "Fog Mode", false, function(state)
+    if state then
+        Lighting.FogStart = 20
+        Lighting.FogEnd = 120
+    else
+        Lighting.FogStart = 0
+        Lighting.FogEnd = 100000
+    end
+end)
+
+CreateSection(p_visual, "Kamera Efektleri")
+CreateToggle(p_visual, "Camera Bob", false, function(state)
+    if state then
+        local bobConn
+        bobConn = RunService.RenderStepped:Connect(function()
+            if not state then
+                bobConn:Disconnect()
+                return
+            end
+            local cam = getCamera()
+            if cam then
+                cam.CFrame = cam.CFrame * CFrame.new(0, math.sin(os.clock() * 6) * 0.02, 0)
+            end
+        end)
+    end
+end)
+
+CreateToggle(p_visual, "Zoom Mode", false, function(state)
+    if state then
+        setCameraFov(40)
+    else
+        setCameraFov(70)
+    end
+end)
+
+-- SAYFA: MISC
+local p_misc = CreateTab("Misc", "🧩")
+CreateSection(p_misc, "Küçük Araçlar")
+CreateBtn(p_misc, "Clear Notifications", Color3.fromRGB(50, 50, 60), function()
+    for _, gui in pairs(CoreGui:GetChildren()) do
+        if gui.Name == "NotificationGUI" then
+            gui:Destroy()
+        end
+    end
+end)
+CreateBtn(p_misc, "Rejoin Low Server", Color3.fromRGB(50, 50, 60), function()
+    TeleportService:Teleport(game.PlaceId, LocalPlayer)
+end)
+CreateBtn(p_misc, "Reset Camera", Color3.fromRGB(50, 50, 60), function()
+    setCameraSubject(getHumanoid())
+    setCameraFov(70)
+end)
+
+CreateSection(p_misc, "Auto Tools")
+local autoClickConn = nil
+CreateToggle(p_misc, "Auto Click (LMB)", false, function(state)
+    if autoClickConn then
+        autoClickConn:Disconnect()
+        autoClickConn = nil
+    end
+    if state then
+        autoClickConn = RunService.RenderStepped:Connect(function()
+            VirtualUser:CaptureController()
+            VirtualUser:Button1Down(Vector2.new())
+            VirtualUser:Button1Up(Vector2.new())
+        end)
+    end
+end)
+
+local autoJumpConn = nil
+CreateToggle(p_misc, "Auto Jump", false, function(state)
+    if autoJumpConn then
+        autoJumpConn:Disconnect()
+        autoJumpConn = nil
+    end
+    if state then
+        autoJumpConn = RunService.Heartbeat:Connect(function()
+            getHumanoid():ChangeState(Enum.HumanoidStateType.Jumping)
+        end)
+    end
+end)
+
+local antiRagdollConn = nil
+CreateToggle(p_misc, "Anti Ragdoll", false, function(state)
+    if antiRagdollConn then
+        antiRagdollConn:Disconnect()
+        antiRagdollConn = nil
+    end
+    if state then
+        antiRagdollConn = RunService.Stepped:Connect(function()
+            local humanoid = getHumanoid()
+            if humanoid:GetState() == Enum.HumanoidStateType.Ragdoll then
+                humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+            end
+        end)
+    end
+end)
+
+CreateSection(p_misc, "Position Lock")
+local anchorState = false
+CreateToggle(p_misc, "Freeze Position", false, function(state)
+    anchorState = state
+    local root = getRoot()
+    root.Anchored = state
+end)
+
+-- SAYFA: KAT (Knife Ability Test)
+local p_kat = CreateTab("FPS", "🔫")
+CreateSection(p_kat, "Tool Yönetimi")
+CreateBtn(p_kat, "Equip İlk Tool", Color3.fromRGB(50, 50, 60), function()
+    local backpack = LocalPlayer:FindFirstChild("Backpack")
+    if backpack then
+        local tool = backpack:FindFirstChildWhichIsA("Tool")
+        if tool then
+            getHumanoid():EquipTool(tool)
+            notify("EFON", "Tool equip edildi.")
+        end
+    end
+end)
+CreateBtn(p_kat, "Unequip Tool", Color3.fromRGB(50, 50, 60), function()
+    getHumanoid():UnequipTools()
+end)
+
+local function getNearestTarget(maxDist)
+    local root = getRoot()
+    local best = nil
+    local bestDist = maxDist or math.huge
+    for _, plr in pairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+            local targetRoot = plr.Character.HumanoidRootPart
+            local dist = (targetRoot.Position - root.Position).Magnitude
+            if dist < bestDist then
+                best = plr
+                bestDist = dist
+            end
+        end
+    end
+    return best, bestDist
+end
+
+local autoEquipConn = nil
+CreateToggle(p_kat, "Auto Equip (Tool varsa)", false, function(state)
+    if autoEquipConn then
+        autoEquipConn:Disconnect()
+        autoEquipConn = nil
+    end
+    if state then
+        autoEquipConn = RunService.Heartbeat:Connect(function()
+            local humanoid = getHumanoid()
+            if not humanoid:FindFirstChildWhichIsA("Tool") then
+                local backpack = LocalPlayer:FindFirstChild("Backpack")
+                if backpack then
+                    local tool = backpack:FindFirstChildWhichIsA("Tool")
+                    if tool then
+                        humanoid:EquipTool(tool)
+                    end
+                end
+            end
+        end)
+    end
+end)
+
+CreateSection(p_kat, "Hitbox & Wall")
+local hitboxConn = nil
+local hitboxSize = 10
+CreateInputSlider(p_kat, "Hitbox Size", 5, 40, 15, function(v)
+    hitboxSize = v
+end)
+CreateToggle(p_kat, "Big Hitbox (Dev)", false, function(state)
+    if hitboxConn then
+        hitboxConn:Disconnect()
+        hitboxConn = nil
+    end
+    if state then
+        hitboxConn = RunService.RenderStepped:Connect(function()
+            for _, plr in pairs(Players:GetPlayers()) do
+                if plr ~= LocalPlayer and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+                    local root = plr.Character.HumanoidRootPart
+                    root.Size = Vector3.new(hitboxSize, hitboxSize, hitboxSize)
+                    root.Transparency = 0.5
+                    root.CanCollide = false
+                    root.BrickColor = BrickColor.new("Really red")
+                end
+            end
+        end)
+    else
+        for _, plr in pairs(Players:GetPlayers()) do
+            if plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+                local root = plr.Character.HumanoidRootPart
+                root.Size = Vector3.new(2, 2, 1)
+                root.Transparency = 0
+            end
+        end
+    end
+end)
+
+CreateToggle(p_kat, "Wall Noclip (Client)", false, function(state)
+    ToggleNoclip(state)
+end)
+
+CreateSection(p_kat, "Aim Assist & Farm")
+local katAimConn = nil
+CreateToggle(p_kat, "Aim Assist (Nearest)", false, function(state)
+    if katAimConn then
+        katAimConn:Disconnect()
+        katAimConn = nil
+    end
+    if state then
+        katAimConn = RunService.RenderStepped:Connect(function()
+            local target = getNearestTarget(200)
+            if target and target.Character and target.Character:FindFirstChild("HumanoidRootPart") then
+                local cam = getCamera()
+                if cam then
+                    cam.CFrame = CFrame.new(cam.CFrame.Position, target.Character.HumanoidRootPart.Position)
+                end
+            end
+        end)
+    end
+end)
+
+local targetPickerConn = nil
+CreateToggle(p_kat, "Auto Target (Nearest)", false, function(state)
+    if targetPickerConn then
+        targetPickerConn:Disconnect()
+        targetPickerConn = nil
+    end
+    if state then
+        targetPickerConn = RunService.Heartbeat:Connect(function()
+            currentTarget = getNearestTarget(250)
+        end)
+    end
+end)
+
+local targetEsp = nil
+local targetEspConn = nil
+CreateToggle(p_kat, "Target ESP", false, function(state)
+    if targetEsp then
+        targetEsp:Destroy()
+        targetEsp = nil
+    end
+    if targetEspConn then
+        targetEspConn:Disconnect()
+        targetEspConn = nil
+    end
+    if state then
+        targetEsp = Instance.new("Highlight")
+        targetEsp.Name = "EfonTargetESP"
+        targetEsp.FillColor = UIConfig.Accent
+        targetEsp.OutlineColor = Color3.fromRGB(255, 255, 255)
+        targetEsp.FillTransparency = 0.3
+        targetEsp.OutlineTransparency = 0
+        targetEsp.Parent = Workspace
+        targetEspConn = RunService.RenderStepped:Connect(function()
+            if currentTarget and currentTarget.Character then
+                targetEsp.Adornee = currentTarget.Character
+            end
+        end)
+    end
+end)
+
+local autoFarmConn = nil
+CreateToggle(p_kat, "Auto Farm (Chase + Swing)", false, function(state)
+    if autoFarmConn then
+        autoFarmConn:Disconnect()
+        autoFarmConn = nil
+    end
+    if state then
+        autoFarmConn = RunService.Heartbeat:Connect(function()
+            local target = getNearestTarget(120)
+            if not target or not target.Character or not target.Character:FindFirstChild("HumanoidRootPart") then return end
+            local root = getRoot()
+            local targetRoot = target.Character.HumanoidRootPart
+            root.CFrame = CFrame.new(root.Position, targetRoot.Position)
+            if (targetRoot.Position - root.Position).Magnitude > 5 then
+                root.CFrame = root.CFrame + root.CFrame.LookVector * 1.5
+            end
+            local tool = getHumanoid():FindFirstChildWhichIsA("Tool")
+            if tool then
+                tool:Activate()
+            end
+        end)
+    end
+end)
+
+local autoThrowConn = nil
+CreateToggle(p_kat, "Auto Throw (Tool)", false, function(state)
+    if autoThrowConn then
+        autoThrowConn:Disconnect()
+        autoThrowConn = nil
+    end
+    if state then
+        autoThrowConn = RunService.Heartbeat:Connect(function()
+            local tool = getHumanoid():FindFirstChildWhichIsA("Tool")
+            if tool and tool:FindFirstChild("Handle") then
+                tool:Activate()
+            end
+        end)
+    end
+end)
+
+CreateSection(p_kat, "FPS Utility")
+local recoilConn = nil
+CreateToggle(p_kat, "No Recoil (Client)", false, function(state)
+    if recoilConn then
+        recoilConn:Disconnect()
+        recoilConn = nil
+    end
+    if state then
+        recoilConn = RunService.RenderStepped:Connect(function()
+            local cam = getCamera()
+            if cam then
+                cam.CFrame = CFrame.new(cam.CFrame.Position, cam.CFrame.Position + cam.CFrame.LookVector)
+            end
+        end)
+    end
+end)
+
+local autoReloadConn = nil
+CreateToggle(p_kat, "Auto Reload (Tool)", false, function(state)
+    if autoReloadConn then
+        autoReloadConn:Disconnect()
+        autoReloadConn = nil
+    end
+    if state then
+        autoReloadConn = RunService.Heartbeat:Connect(function()
+            local tool = getHumanoid():FindFirstChildWhichIsA("Tool")
+            if tool and tool:FindFirstChild("Ammo") then
+                local ammo = tool.Ammo
+                if ammo:IsA("IntValue") and ammo.Value <= 0 then
+                    tool:Activate()
+                end
+            end
+        end)
+    end
+end)
+
+CreateSection(p_kat, "Simulator Farm")
+local simFarmConn = nil
+CreateToggle(p_kat, "Auto Farm (Simulator)", false, function(state)
+    if simFarmConn then
+        simFarmConn:Disconnect()
+        simFarmConn = nil
+    end
+    if state then
+        simFarmConn = RunService.Heartbeat:Connect(function()
+            local root = getRoot()
+            root.CFrame = root.CFrame + root.CFrame.LookVector * 0.5
+        end)
+    end
+end)
+
+-- SAYFA: DÜNYA
+local p_world = CreateTab("Dünya", "🌍")
+CreateSection(p_world, "Zaman & Işık")
+CreateInputSlider(p_world, "ClockTime", 0, 24, Lighting.ClockTime, function(v)
+    Lighting.ClockTime = v
+end)
+CreateToggle(p_world, "Global Shadows", Lighting.GlobalShadows, function(state)
+    Lighting.GlobalShadows = state
+end)
+CreateToggle(p_world, "Ambient White", false, function(state)
+    if state then
+        Lighting.Ambient = Color3.fromRGB(255, 255, 255)
+        Lighting.OutdoorAmbient = Color3.fromRGB(255, 255, 255)
+    else
+        Lighting.Ambient = LightingSave.Ambient
+        Lighting.OutdoorAmbient = LightingSave.OutdoorAmbient
+    end
+end)
+
+CreateSection(p_world, "Physics")
+CreateInputSlider(p_world, "Terrain Water Wave", 0, 1, 0, function(v)
+    if Workspace.Terrain then
+        Workspace.Terrain.WaterWaveSize = v
+    end
+end)
+CreateInputSlider(p_world, "Terrain Water Speed", 0, 1, 0, function(v)
+    if Workspace.Terrain then
+        Workspace.Terrain.WaterWaveSpeed = v
+    end
+end)
+
+-- SAYFA: HUD
+local p_hud = CreateTab("HUD", "🧿")
+CreateSection(p_hud, "Minimal HUD")
+local hudGui = Instance.new("ScreenGui", ScreenGui)
+hudGui.Name = "EfonHUD"
+hudGui.Enabled = false
+
+local hudFrame = Instance.new("Frame", hudGui)
+hudFrame.Size = UDim2.new(0, 160, 0, 60)
+hudFrame.Position = UDim2.new(1, -170, 1, -80)
+hudFrame.BackgroundColor3 = UIConfig.Secondary
+Instance.new("UICorner", hudFrame).CornerRadius = UDim.new(0, 8)
+
+local hudText = Instance.new("TextLabel", hudFrame)
+hudText.Size = UDim2.new(1, -10, 1, -10)
+hudText.Position = UDim2.new(0, 5, 0, 5)
+hudText.BackgroundTransparency = 1
+hudText.TextColor3 = UIConfig.Text
+hudText.Font = UIConfig.Font
+hudText.TextSize = 12
+hudText.TextXAlignment = Enum.TextXAlignment.Left
+hudText.TextYAlignment = Enum.TextYAlignment.Top
+hudText.TextWrapped = true
+
+local hudConn = nil
+CreateToggle(p_hud, "HUD Aç", false, function(state)
+    hudGui.Enabled = state
+    if hudConn then
+        hudConn:Disconnect()
+        hudConn = nil
+    end
+    if state then
+        hudConn = RunService.RenderStepped:Connect(function()
+            local humanoid = getHumanoid()
+            local root = getRoot()
+            hudText.Text = string.format(
+                "HP: %d\nSpeed: %d\nPosY: %.1f",
+                humanoid.Health,
+                humanoid.WalkSpeed,
+                root.Position.Y
+            )
+        end)
+    end
+end)
+
+CreateSection(p_hud, "Crosshair")
+local crosshairGui = Instance.new("ScreenGui", ScreenGui)
+crosshairGui.Name = "EfonCrosshair"
+crosshairGui.Enabled = false
+
+local cross = Instance.new("Frame", crosshairGui)
+cross.Size = UDim2.new(0, 2, 0, 20)
+cross.Position = UDim2.new(0.5, -1, 0.5, -10)
+cross.BackgroundColor3 = UIConfig.Accent
+cross.BorderSizePixel = 0
+
+local crossH = Instance.new("Frame", crosshairGui)
+crossH.Size = UDim2.new(0, 20, 0, 2)
+crossH.Position = UDim2.new(0.5, -10, 0.5, -1)
+crossH.BackgroundColor3 = UIConfig.Accent
+crossH.BorderSizePixel = 0
+
+CreateToggle(p_hud, "Crosshair Aç", false, function(state)
+    crosshairGui.Enabled = state
+end)
+
+CreateInputSlider(p_hud, "Crosshair Size", 6, 30, 20, function(v)
+    cross.Size = UDim2.new(0, 2, 0, v)
+    cross.Position = UDim2.new(0.5, -1, 0.5, -v / 2)
+    crossH.Size = UDim2.new(0, v, 0, 2)
+    crossH.Position = UDim2.new(0.5, -v / 2, 0.5, -1)
+end)
+
+CreateSection(p_hud, "Screen Shake")
+local shakeConn = nil
+CreateToggle(p_hud, "Shake On Jump", false, function(state)
+    if shakeConn then
+        shakeConn:Disconnect()
+        shakeConn = nil
+    end
+    if state then
+        shakeConn = UserInputService.JumpRequest:Connect(function()
+            local cam = getCamera()
+            if not cam then return end
+            local start = cam.CFrame
+            TweenService:Create(Camera, TweenInfo.new(0.1), {CFrame = start * CFrame.new(0, 0.2, 0)}):Play()
+            task.delay(0.1, function()
+                TweenService:Create(Camera, TweenInfo.new(0.1), {CFrame = start}):Play()
+            end)
+        end)
+    end
+end)
+
+-- SAYFA: SOSYAL
+local p_social = CreateTab("Sosyal", "💬")
+CreateSection(p_social, "Oyuncu Listesi")
+local playerListFrame = Instance.new("Frame", p_social)
+playerListFrame.Size = UDim2.new(1, -10, 0, 220)
+playerListFrame.BackgroundTransparency = 1
+local playerListLayout = Instance.new("UIListLayout", playerListFrame)
+playerListLayout.Padding = UDim.new(0, 5)
+
+local function refreshPlayers()
+    for _, v in pairs(playerListFrame:GetChildren()) do
+        if v:IsA("TextButton") then v:Destroy() end
+    end
+    for _, plr in pairs(Players:GetPlayers()) do
+        local btn = Instance.new("TextButton", playerListFrame)
+        btn.Size = UDim2.new(1, 0, 0, 28)
+        btn.BackgroundColor3 = Color3.fromRGB(40, 40, 45)
+        btn.Text = "  " .. plr.Name
+        btn.TextColor3 = UIConfig.Text
+        btn.TextXAlignment = Enum.TextXAlignment.Left
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+        btn.MouseButton1Click:Connect(function()
+            currentTarget = plr
+            notify("EFON", "Hedef seçildi: " .. plr.Name)
+        end)
+    end
+end
+
+CreateBtn(p_social, "Oyuncu Listesini Yenile", Color3.fromRGB(50, 50, 60), function()
+    refreshPlayers()
+end)
+
+Players.PlayerAdded:Connect(function()
+    refreshPlayers()
+end)
+Players.PlayerRemoving:Connect(function()
+    refreshPlayers()
+end)
+
+CreateSection(p_social, "Chat Tools")
+local spamConn = nil
+local spamText = "hello"
+CreateInputBox(p_social, "Spam Text", "", function(text)
+    spamText = text
+end)
+CreateToggle(p_social, "Auto Chat Spam", false, function(state)
+    if spamConn then
+        spamConn:Disconnect()
+        spamConn = nil
+    end
+    if state then
+        spamConn = RunService.Heartbeat:Connect(function(step)
+            if spamText ~= "" then
+                game:GetService("ReplicatedStorage").DefaultChatSystemChatEvents.SayMessageRequest:FireServer(spamText, "All")
+                task.wait(2)
+            end
+        end)
+    end
+end)
+
+CreateSection(p_social, "Teleport Tools")
+CreateBtn(p_social, "Teleport To Target", Color3.fromRGB(50, 50, 60), function()
+    if currentTarget and currentTarget.Character and currentTarget.Character:FindFirstChild("HumanoidRootPart") then
+        getRoot().CFrame = currentTarget.Character.HumanoidRootPart.CFrame + Vector3.new(0, 3, 0)
+    else
+        notify("EFON", "Hedef hazır değil.")
+    end
+end)
+
+-- SAYFA: PATH RUNNER
+local p_runner = CreateTab("Runner", "🏃")
+CreateSection(p_runner, "Auto Walk")
+local runnerPoints = {}
+local runnerConn = nil
+local runnerIndex = 1
+CreateBtn(p_runner, "Add Point", Color3.fromRGB(50, 50, 60), function()
+    table.insert(runnerPoints, getRoot().Position)
+    notify("EFON", "Point eklendi: " .. tostring(#runnerPoints))
+end)
+CreateBtn(p_runner, "Clear Points", Color3.fromRGB(90, 40, 40), function()
+    runnerPoints = {}
+    runnerIndex = 1
+    notify("EFON", "Point listesi temizlendi.")
+end)
+CreateToggle(p_runner, "Start Auto Walk", false, function(state)
+    if runnerConn then
+        runnerConn:Disconnect()
+        runnerConn = nil
+    end
+    if state then
+        runnerConn = RunService.Heartbeat:Connect(function()
+            if #runnerPoints == 0 then return end
+            local root = getRoot()
+            local target = runnerPoints[runnerIndex]
+            local direction = (target - root.Position)
+            if direction.Magnitude < 3 then
+                runnerIndex += 1
+                if runnerIndex > #runnerPoints then runnerIndex = 1 end
+                return
+            end
+            root.CFrame = CFrame.new(root.Position + direction.Unit * 0.8, root.Position + direction.Unit)
+        end)
+    end
+end)
+
+-- SAYFA: BUILDER
+local p_builder = CreateTab("Builder", "🧱")
+CreateSection(p_builder, "Parça Oluşturma")
+local buildParts = {}
+CreateInputBox(p_builder, "Part Name", "EfonPart", function(text)
+    buildParts.defaultName = text
+end)
+CreateInputSlider(p_builder, "Part Size", 1, 20, 5, function(v)
+    buildParts.defaultSize = v
+end)
+CreateBtn(p_builder, "Spawn Part", Color3.fromRGB(50, 50, 60), function()
+    local root = getRoot()
+    local part = Instance.new("Part")
+    part.Name = buildParts.defaultName or "EfonPart"
+    part.Size = Vector3.new(buildParts.defaultSize or 5, buildParts.defaultSize or 5, buildParts.defaultSize or 5)
+    part.CFrame = root.CFrame * CFrame.new(0, -3, -6)
+    part.Anchored = true
+    part.Color = UIConfig.Accent
+    part.Parent = Workspace
+    table.insert(buildParts, part)
+end)
+CreateBtn(p_builder, "Spawn Platform", Color3.fromRGB(50, 50, 60), function()
+    local root = getRoot()
+    local platform = Instance.new("Part")
+    platform.Name = "EfonPlatform"
+    platform.Size = Vector3.new(20, 1, 20)
+    platform.CFrame = root.CFrame * CFrame.new(0, -5, 0)
+    platform.Anchored = true
+    platform.Color = Color3.fromRGB(60, 60, 60)
+    platform.Parent = Workspace
+    table.insert(buildParts, platform)
+end)
+CreateBtn(p_builder, "Clear Spawned Parts", Color3.fromRGB(90, 40, 40), function()
+    for _, part in pairs(buildParts) do
+        if typeof(part) == "Instance" and part.Parent then
+            part:Destroy()
+        end
+    end
+    buildParts = {}
+end)
+
+CreateSection(p_builder, "Part Effects")
+CreateToggle(p_builder, "Neon Parts", false, function(state)
+    for _, part in pairs(buildParts) do
+        if typeof(part) == "Instance" and part:IsA("BasePart") then
+            part.Material = state and Enum.Material.Neon or Enum.Material.Plastic
+        end
+    end
+end)
+
+CreateToggle(p_builder, "Rainbow Parts", false, function(state)
+    local conn
+    if state then
+        conn = RunService.RenderStepped:Connect(function()
+            local hue = (os.clock() * 0.2) % 1
+            local color = Color3.fromHSV(hue, 1, 1)
+            for _, part in pairs(buildParts) do
+                if typeof(part) == "Instance" and part:IsA("BasePart") then
+                    part.Color = color
+                end
+            end
+        end)
+    else
+        if conn then conn:Disconnect() end
+    end
+end)
+
+-- SAYFA: LOG
+local p_log = CreateTab("Log", "📝")
+CreateSection(p_log, "Event Log")
+local logFrame = Instance.new("Frame", p_log)
+logFrame.Size = UDim2.new(1, -10, 0, 260)
+logFrame.BackgroundTransparency = 1
+local logList = Instance.new("UIListLayout", logFrame)
+logList.Padding = UDim.new(0, 4)
+
+local function addLog(text)
+    local label = Instance.new("TextLabel", logFrame)
+    label.Size = UDim2.new(1, 0, 0, 22)
+    label.BackgroundColor3 = Color3.fromRGB(35, 35, 40)
+    label.Text = "  " .. text
+    label.TextColor3 = UIConfig.Text
+    label.Font = UIConfig.Font
+    label.TextSize = 12
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    Instance.new("UICorner", label).CornerRadius = UDim.new(0, 6)
+end
+
+CreateBtn(p_log, "Add Log Test", Color3.fromRGB(50, 50, 60), function()
+    addLog("Log test at " .. os.date("%H:%M:%S"))
+end)
+CreateBtn(p_log, "Clear Logs", Color3.fromRGB(90, 40, 40), function()
+    for _, v in pairs(logFrame:GetChildren()) do
+        if v:IsA("TextLabel") then v:Destroy() end
+    end
+end)
+
+-- SAYFA: NOTLAR
+local p_notes = CreateTab("Notlar", "📌")
+CreateSection(p_notes, "Kişisel Not Defteri")
+local noteBox = Instance.new("TextBox", p_notes)
+noteBox.Size = UDim2.new(1, -10, 0, 220)
+noteBox.BackgroundColor3 = UIConfig.Secondary
+noteBox.TextColor3 = UIConfig.Text
+noteBox.TextWrapped = true
+noteBox.TextXAlignment = Enum.TextXAlignment.Left
+noteBox.TextYAlignment = Enum.TextYAlignment.Top
+noteBox.ClearTextOnFocus = false
+noteBox.Font = UIConfig.Font
+noteBox.TextSize = 14
+noteBox.Text = "Notlarını buraya yaz..."
+Instance.new("UICorner", noteBox).CornerRadius = UDim.new(0, 6)
+
+CreateBtn(p_notes, "Notları Temizle", Color3.fromRGB(90, 40, 40), function()
+    noteBox.Text = ""
+end)
+
+CreateSection(p_notes, "Mini Hatırlatıcı")
+local reminderText = "Hatırlatma"
+CreateInputBox(p_notes, "Hatırlatma Mesajı", reminderText, function(text)
+    reminderText = text
+end)
+CreateBtn(p_notes, "Hatırlatma Bildir", Color3.fromRGB(50, 50, 60), function()
+    notify("EFON", reminderText)
+end)
+
+-- SAYFA: EXTRA
+local p_extra = CreateTab("Extra", "🧪")
+CreateSection(p_extra, "Auto Heal")
+local autoHealConn = nil
+CreateToggle(p_extra, "Auto Heal (>=90)", false, function(state)
+    if autoHealConn then
+        autoHealConn:Disconnect()
+        autoHealConn = nil
+    end
+    if state then
+        autoHealConn = RunService.Heartbeat:Connect(function()
+            local humanoid = getHumanoid()
+            if humanoid.Health < 90 then
+                humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + 1)
+            end
+        end)
+    end
+end)
+
+CreateSection(p_extra, "Auto Sit")
+local autoSitConn = nil
+CreateToggle(p_extra, "Auto Sit (Toggle)", false, function(state)
+    if autoSitConn then
+        autoSitConn:Disconnect()
+        autoSitConn = nil
+    end
+    if state then
+        autoSitConn = RunService.Heartbeat:Connect(function()
+            getHumanoid().Sit = true
+        end)
+    end
+end)
+
+CreateSection(p_extra, "Walk Anim")
+CreateToggle(p_extra, "Moonwalk (Client)", false, function(state)
+    if state then
+        getHumanoid().WalkSpeed = 12
+        getRoot().CFrame = getRoot().CFrame * CFrame.Angles(0, math.rad(180), 0)
+    end
+end)
+
+CreateSection(p_extra, "Timer")
+local timerRunning = false
+local timerValue = 0
+local timerLabel = Instance.new("TextLabel", p_extra)
+timerLabel.Size = UDim2.new(1, -10, 0, 30)
+timerLabel.BackgroundColor3 = UIConfig.Secondary
+timerLabel.TextColor3 = UIConfig.Text
+timerLabel.Font = UIConfig.Font
+timerLabel.TextSize = 14
+timerLabel.Text = "Timer: 0s"
+Instance.new("UICorner", timerLabel).CornerRadius = UDim.new(0, 6)
+
+CreateBtn(p_extra, "Start Timer", Color3.fromRGB(50, 50, 60), function()
+    timerRunning = true
+end)
+CreateBtn(p_extra, "Stop Timer", Color3.fromRGB(50, 50, 60), function()
+    timerRunning = false
+end)
+CreateBtn(p_extra, "Reset Timer", Color3.fromRGB(90, 40, 40), function()
+    timerValue = 0
+    timerLabel.Text = "Timer: 0s"
+end)
+
+RunService.Heartbeat:Connect(function(dt)
+    if timerRunning then
+        timerValue += dt
+        timerLabel.Text = string.format("Timer: %ds", math.floor(timerValue))
+    end
+end)
+
+CreateSection(p_extra, "Safety")
+local antiFallConn = nil
+CreateToggle(p_extra, "Anti Fall (Y < -50)", false, function(state)
+    if antiFallConn then
+        antiFallConn:Disconnect()
+        antiFallConn = nil
+    end
+    if state then
+        antiFallConn = RunService.Heartbeat:Connect(function()
+            if getRoot().Position.Y < -50 then
+                getRoot().CFrame = CFrame.new(0, 20, 0)
+            end
+        end)
+    end
+end)
+
+CreateSection(p_extra, "Rotation")
+local autoRotateConn = nil
+CreateToggle(p_extra, "Auto Rotate", false, function(state)
+    if autoRotateConn then
+        autoRotateConn:Disconnect()
+        autoRotateConn = nil
+    end
+    if state then
+        autoRotateConn = RunService.RenderStepped:Connect(function()
+            local root = getRoot()
+            root.CFrame = root.CFrame * CFrame.Angles(0, math.rad(2), 0)
+        end)
+    end
+end)
+
+CreateSection(p_extra, "Quick Actions")
+CreateBtn(p_extra, "Heal + Jump Boost", Color3.fromRGB(50, 50, 60), function()
+    local humanoid = getHumanoid()
+    humanoid.Health = humanoid.MaxHealth
+    humanoid.JumpPower = 120
+    task.delay(3, function()
+        humanoid.JumpPower = 50
+    end)
+end)
+
+CreateBtn(p_extra, "Reset WalkSpeed", Color3.fromRGB(50, 50, 60), function()
+    getHumanoid().WalkSpeed = 16
+end)
+
+CreateBtn(p_extra, "Reset JumpPower", Color3.fromRGB(50, 50, 60), function()
+    getHumanoid().JumpPower = 50
+end)
+
+CreateBtn(p_extra, "Quick Respawn", Color3.fromRGB(90, 40, 40), function()
+    getHumanoid().Health = 0
+end)
+
+CreateBtn(p_extra, "Ping Test", Color3.fromRGB(50, 50, 60), function()
+    notify("EFON", "Ping: " .. tostring(math.floor(LocalPlayer:GetNetworkPing() * 1000)) .. "ms")
+end)
+
+-- [[ 4. FAST MENU (KÜÇÜK WIDGET) ]] --
+local FastGUI = Instance.new("ScreenGui", PlayerGui)
+FastGUI.Name = "EfonFastMenu"
+FastGUI.ResetOnSpawn = false
+FastGUI.Enabled = FastVisible
+
+local Widget = Instance.new("Frame", FastGUI)
+Widget.Size = UDim2.new(0, 160, 0, 220)
+Widget.Position = UDim2.new(0, 20, 0.5, -110)
+Widget.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
+Instance.new("UICorner", Widget)
+Instance.new("UIStroke", Widget).Color = UIConfig.Accent
+Instance.new("UIStroke", Widget).Thickness = 2
+MakeDraggable(Widget)
+
+local FastScale = Instance.new("UIScale", Widget)
+FastScale.Scale = 1
+
+local FastPadding = Instance.new("UIPadding", Widget)
+FastPadding.PaddingTop = UDim.new(0, 6)
+FastPadding.PaddingBottom = UDim.new(0, 6)
+FastPadding.PaddingLeft = UDim.new(0, 6)
+FastPadding.PaddingRight = UDim.new(0, 6)
+
+local WTitle = Instance.new("TextLabel", Widget)
+WTitle.Size = UDim2.new(1, 0, 0, 30)
+WTitle.Text = "FAST MENU"
+WTitle.TextColor3 = UIConfig.Accent
+WTitle.BackgroundTransparency = 1
+WTitle.Font = Enum.Font.GothamBlack
+WTitle.TextSize = 13
+
+local WClose = Instance.new("TextButton", Widget)
+WClose.Size = UDim2.new(0, 22, 0, 22)
+WClose.Position = UDim2.new(1, -26, 0, 4)
+WClose.BackgroundColor3 = UIConfig.Main
+WClose.Text = "X"
+WClose.TextColor3 = UIConfig.Text
+WClose.Font = Enum.Font.GothamBold
+WClose.TextSize = 12
+Instance.new("UICorner", WClose).CornerRadius = UDim.new(0, 6)
+WClose.MouseButton1Click:Connect(function()
+    setFastVisible(false)
+end)
+
+local FastToggleMini = Instance.new("TextButton", FastGUI)
+FastToggleMini.Name = "EfonFastMini"
+FastToggleMini.Size = UDim2.new(0, 28, 0, 28)
+FastToggleMini.Position = UDim2.new(0, 20, 0.5, 130)
+FastToggleMini.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+FastToggleMini.Text = "F"
+FastToggleMini.TextColor3 = UIConfig.Text
+FastToggleMini.Font = Enum.Font.GothamBold
+FastToggleMini.TextSize = 12
+Instance.new("UICorner", FastToggleMini).CornerRadius = UDim.new(0, 6)
+MakeDraggable(FastToggleMini)
+FastToggleMini.MouseButton1Click:Connect(function()
+    setFastVisible(not FastVisible)
+end)
+
+-- Widget Butonları
+local function AddFastToggle(text, func)
+    local b = Instance.new("TextButton", Widget)
+    b.Size = UDim2.new(0.9, 0, 0, 30)
+    b.BackgroundColor3 = Color3.fromRGB(40, 40, 45)
+    b.Text = text
+    b.TextColor3 = Color3.fromRGB(200, 200, 200)
+    Instance.new("UICorner", b)
+    local active = false
+    b.MouseButton1Click:Connect(function()
+        active = not active
+        b.BackgroundColor3 = active and UIConfig.Accent or Color3.fromRGB(40, 40, 45)
+        b.TextColor3 = active and Color3.fromRGB(0, 0, 0) or Color3.fromRGB(200, 200, 200)
+        func(active)
+    end)
+    b.MouseEnter:Connect(function()
+        TweenService:Create(b, TweenInfo.new(0.12), {BackgroundColor3 = UIConfig.Subtle}):Play()
+    end)
+    b.MouseLeave:Connect(function()
+        local target = active and UIConfig.Accent or Color3.fromRGB(40, 40, 45)
+        TweenService:Create(b, TweenInfo.new(0.12), {BackgroundColor3 = target}):Play()
+    end)
+    return b
+end
+
+local list = Instance.new("UIListLayout", Widget)
+list.Padding = UDim.new(0, 5)
+list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+
+AddFastToggle("Fly", function(s) setFly(s) end)
+AddFastToggle("Noclip", function(s) setNoclip(s) end)
+AddFastToggle("ESP", function(s) setESP(s) end)
+AddFastToggle("Speed 100", function(s) getHumanoid().WalkSpeed = s and 100 or 16 end)
+AddFastToggle("Jump 100", function(s) getHumanoid().JumpPower = s and 100 or 50 end)
+
+-- Ana Menü Aç/Kapat
+local MainToggle = Instance.new("TextButton", Widget)
+MainToggle.Size = UDim2.new(0.9, 0, 0, 30)
+MainToggle.BackgroundColor3 = Color3.fromRGB(255, 150, 0)
+MainToggle.Text = "ANA MENÜ"
+MainToggle.TextColor3 = Color3.BLACK
+Instance.new("UICorner", MainToggle)
+MainToggle.MouseButton1Click:Connect(function()
+    setMainVisible(not MainVisible)
+end)
+
+-- Başlangıç Ayarı
+local ToggleBtn = Instance.new("TextButton", ScreenGui)
+ToggleBtn.Name = "EfonToggle"
+ToggleBtn.Size = UDim2.new(0, 52, 0, 52)
+ToggleBtn.Position = UDim2.new(0, 24, 0.4, 0)
+ToggleBtn.BackgroundColor3 = UIConfig.Accent
+ToggleBtn.Text = "EFON"
+ToggleBtn.TextColor3 = Color3.fromRGB(10, 10, 10)
+ToggleBtn.Font = Enum.Font.GothamBlack
+ToggleBtn.TextSize = 13
+Instance.new("UICorner", ToggleBtn).CornerRadius = UDim.new(1, 0)
+MakeDraggable(ToggleBtn)
+
+local DeltaToggle = Instance.new("TextButton", ScreenGui)
+DeltaToggle.Name = "EfonDeltaToggle"
+DeltaToggle.Size = UDim2.new(0, 28, 0, 28)
+DeltaToggle.Position = UDim2.new(0, 8, 0.85, 0)
+DeltaToggle.BackgroundColor3 = UIConfig.Secondary
+DeltaToggle.Text = "E"
+DeltaToggle.TextColor3 = UIConfig.Text
+DeltaToggle.Font = Enum.Font.GothamBold
+DeltaToggle.TextSize = 12
+Instance.new("UICorner", DeltaToggle).CornerRadius = UDim.new(0, 4)
+MakeDraggable(DeltaToggle)
+
+local MenuToggle = Instance.new("ImageButton", ScreenGui)
+MenuToggle.Name = "EfonMenuToggle"
+MenuToggle.Size = UDim2.new(0, 44, 0, 44)
+MenuToggle.Position = UDim2.new(0, 20, 0.6, 0)
+MenuToggle.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+MenuToggle.AutoButtonColor = true
+MenuToggle.Image = "rbxassetid://3926305904"
+MenuToggle.ImageRectOffset = Vector2.new(4, 4)
+MenuToggle.ImageRectSize = Vector2.new(36, 36)
+MenuToggle.ImageColor3 = UIConfig.Accent
+Instance.new("UICorner", MenuToggle).CornerRadius = UDim.new(1, 0)
+local menuStroke = Instance.new("UIStroke", MenuToggle)
+menuStroke.Color = Color3.fromRGB(60, 120, 200)
+menuStroke.Thickness = 2
+MakeDraggable(MenuToggle)
+
+local OrbToggle = Instance.new("ImageButton", ScreenGui)
+OrbToggle.Name = "EfonOrbToggle"
+OrbToggle.Size = UDim2.new(0, 40, 0, 40)
+OrbToggle.Position = UDim2.new(0, 80, 0.6, 0)
+OrbToggle.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
+OrbToggle.AutoButtonColor = true
+OrbToggle.Image = "rbxassetid://3926305904"
+OrbToggle.ImageRectOffset = Vector2.new(4, 4)
+OrbToggle.ImageRectSize = Vector2.new(36, 36)
+OrbToggle.ImageColor3 = Color3.fromRGB(255, 255, 255)
+Instance.new("UICorner", OrbToggle).CornerRadius = UDim.new(1, 0)
+local orbStroke = Instance.new("UIStroke", OrbToggle)
+orbStroke.Color = UIConfig.Accent
+orbStroke.Thickness = 2
+MakeDraggable(OrbToggle)
+
+ToggleBtn.MouseButton1Click:Connect(function()
+    setMainVisible(not MainVisible)
+end)
+
+DeltaToggle.MouseButton1Click:Connect(function()
+    setMainVisible(not MainVisible)
+end)
+
+MenuToggle.MouseButton1Click:Connect(function()
+    setMainVisible(not MainVisible)
+end)
+
+OrbToggle.MouseButton1Click:Connect(function()
+    setMainVisible(not MainVisible)
+end)
+
+applySidebarState(true)
+setActiveTab(1)
+setMainVisible(false, true)
+print("EFON ALIMINYUM GOD MODE (v7.2) AKTİF. FAST MENU EKRANDA.")
+-- [[ 5. INPUT FOCUS + UI FIXES ]] --
+local inputLocked = false
+UserInputService.TextBoxFocused:Connect(function()
+    inputLocked = true
+end)
+UserInputService.TextBoxFocusReleased:Connect(function()
+    inputLocked = false
+end)
+
+local function canUseHotkeys()
+    return not inputLocked
+end
+
+-- Override keybind handler to respect textbox focus
+-- [[ 6. UI SAFETY: AUTO CLOSE LISTS ]] --
+local activeDropDowns = {}
+local function registerDropdown(frame)
+    table.insert(activeDropDowns, frame)
+end
+local function closeDropdowns()
+    for _, frame in pairs(activeDropDowns) do
+        if frame and frame.Visible ~= nil then
+            frame.Visible = false
+        end
+    end
+end
+
+-- [[ 7. LIVE STATE CHECKER ]] --
+local stateTicker = Instance.new("BoolValue")
+stateTicker.Name = "EfonStateTicker"
+stateTicker.Value = true
+stateTicker.Parent = ScreenGui
+
+RunService.Heartbeat:Connect(function()
+    if not ScreenGui.Parent then
+        return
+    end
+    stateTicker.Value = not stateTicker.Value
+end)
+
+-- [[ 8. SIMPLE FPS METER (CLIENT) ]] --
+local fpsMeter = Instance.new("TextLabel")
+fpsMeter.Size = UDim2.new(0, 80, 0, 18)
+fpsMeter.Position = UDim2.new(1, -90, 0, 8)
+fpsMeter.BackgroundColor3 = UIConfig.Main
+fpsMeter.TextColor3 = UIConfig.Text
+fpsMeter.TextSize = 11
+fpsMeter.Font = UIConfig.Font
+fpsMeter.Text = "FPS: --"
+fpsMeter.Visible = false
+Instance.new("UICorner", fpsMeter).CornerRadius = UDim.new(0, 6)
+fpsMeter.Parent = TopBar
+
+local showFps = false
+local frameCount = 0
+local lastTime = os.clock()
+RunService.RenderStepped:Connect(function()
+    if not showFps then return end
+    frameCount += 1
+    local now = os.clock()
+    if now - lastTime >= 1 then
+        fpsMeter.Text = "FPS: " .. tostring(frameCount)
+        frameCount = 0
+        lastTime = now
+    end
+end)
+
+CreateBtn(p_settings, "FPS Meter", Color3.fromRGB(50, 50, 60), function()
+    showFps = not showFps
+    fpsMeter.Visible = showFps
+end)
+
+-- [[ 9. MARKET SEARCH FOCUS FIX ]] --
+searchBox.Focused:Connect(function()
+    closeDropdowns()
+end)
+registerDropdown(resFrame)
+
+-- [[ 10. HOTKEYS WITH FOCUS CHECK ]] --
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed or not canUseHotkeys() then return end
+    if input.KeyCode == Keybinds.ToggleMain then
+        setMainVisible(not MainVisible)
+    elseif input.KeyCode == Keybinds.ToggleFast then
+        setFastVisible(not FastVisible)
+    elseif input.KeyCode == Keybinds.ToggleSidebar then
+        toggleSidebar()
+    end
+end)
+
+-- [[ END ]] --
